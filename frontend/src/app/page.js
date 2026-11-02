@@ -79,7 +79,7 @@ const HomePage = () => {
         <section className="how-it-works-section">
           <div className="container">
             <h2 className="section-title">How CarbonCoin Works in 3 Simple Steps</h2>
-            <p style={{ maxWidth: '650px', margin: '0 auto', color: '#666' }}>
+            <p style={{ maxWidth: '650px', margin: '0 auto', color: '#1e293b', fontWeight: 500 }}>
               Democratizing voluntary carbon markets for smallholder farmers and landowners with zero expensive auditors.
             </p>
 
@@ -139,7 +139,7 @@ const HomePage = () => {
         <section className="impact-showcase">
           <div className="container">
             <h2 className="section-title">Visualizing Real-World Environmental Impact</h2>
-            <p style={{ maxWidth: '650px', margin: '0 auto', color: '#666' }}>
+            <p style={{ maxWidth: '650px', margin: '0 auto', color: '#1e293b', fontWeight: 500 }}>
               Translating verified carbon offsets into tangible equivalents based on EPA benchmarks.
             </p>
 

@@ -215,7 +215,7 @@ const DashboardPage = () => {
                 <p className="card-value" style={{ color: 'var(--primary-green)' }}>
                   <AnimatedCounter target={carbonCoins} suffix=" Coins" />
                 </p>
-                <small style={{ color: '#666' }}>
+                <small style={{ color: '#334155', fontWeight: 500, fontSize: '0.88rem' }}>
                   Market Value: <strong>₹<AnimatedCounter target={carbonCoins * 650} /></strong>
                 </small>
               </div>
@@ -233,7 +233,7 @@ const DashboardPage = () => {
                 <p className="card-value">
                   <AnimatedCounter target={metrics.totalCo2OffsetTons} decimals={1} suffix=" Tons/yr" />
                 </p>
-                <small style={{ color: '#666' }}>
+                <small style={{ color: '#334155', fontWeight: 500, fontSize: '0.88rem' }}>
                   Across <AnimatedCounter target={metrics.totalTrees} /> Monitored Trees
                 </small>
               </div>
@@ -243,7 +243,7 @@ const DashboardPage = () => {
                 <p className="card-value">
                   <AnimatedCounter target={metrics.pendingDocumentsCount} />
                 </p>
-                <small style={{ color: '#888' }}>Applications in Pipeline</small>
+                <small style={{ color: '#334155', fontWeight: 500, fontSize: '0.88rem' }}>Applications in Pipeline</small>
               </div>
             </div>
 
@@ -317,7 +317,7 @@ const DashboardPage = () => {
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.2rem', flexWrap: 'wrap', gap: '0.8rem' }}>
                 <div>
                   <h2 style={{ fontSize: '1.6rem', color: 'var(--dark-green)' }}>My Green Assets Portfolio</h2>
-                  <span style={{ fontSize: '0.95rem', color: '#666' }}>
+                  <span style={{ fontSize: '0.95rem', color: '#1e293b', fontWeight: 500 }}>
                     Showing {assets.length} registered parcel{assets.length === 1 ? '' : 's'}
                   </span>
                 </div>
@@ -349,7 +349,7 @@ const DashboardPage = () => {
                 </div>
               ) : portfolioView === 'map' ? (
                 <div style={{ marginTop: '1rem' }}>
-                  <p style={{ color: '#555', marginBottom: '1rem', fontSize: '0.95rem' }}>
+                  <p style={{ color: '#334155', marginBottom: '1rem', fontSize: '0.95rem', lineHeight: 1.6 }}>
                     Visual satellite overview of your registered green land parcels. The perimeter polygon highlights the verified biomass canopy.
                   </p>
                   <LandMap
@@ -378,15 +378,15 @@ const DashboardPage = () => {
                         <tr key={asset.id}>
                           <td>
                             <strong>{asset.assetType}</strong>
-                            <div style={{ fontSize: '0.85rem', color: '#666' }}>Species: {asset.species}</div>
+                            <div style={{ fontSize: '0.85rem', color: '#334155', fontWeight: 500 }}>Species: {asset.species}</div>
                           </td>
                           <td>
                             {asset.district}, {asset.state}
-                            <div style={{ fontSize: '0.85rem', color: '#777' }}><code>{asset.surveyNumber}</code></div>
+                            <div style={{ fontSize: '0.85rem', color: '#1e293b', fontWeight: 600 }}><code>{asset.surveyNumber}</code></div>
                           </td>
                           <td>
                             <strong>{asset.treeCount} trees</strong>
-                            <div style={{ fontSize: '0.85rem', color: '#666' }}>{asset.landArea} Acres</div>
+                            <div style={{ fontSize: '0.85rem', color: '#334155', fontWeight: 500 }}>{asset.landArea} Acres</div>
                           </td>
                           <td>
                             <span className="ndvi-badge">
@@ -447,7 +447,7 @@ const DashboardPage = () => {
 
               {!tradeReceipt ? (
                 <div>
-                  <p style={{ color: '#555', marginBottom: '1.5rem' }}>
+                  <p style={{ color: '#334155', marginBottom: '1.5rem', lineHeight: 1.6 }}>
                     Sell verified Carbon Coins directly to corporate buyers seeking voluntary ESG offsets.
                   </p>
 

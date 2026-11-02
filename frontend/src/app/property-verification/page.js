@@ -463,17 +463,17 @@ const PropertyVerificationPage = () => {
                     <h2 style={{ color: 'var(--primary-green)', fontSize: '2.2rem', marginBottom: '0.8rem' }}>
                       Ready to Mint Verified Carbon Credits
                     </h2>
-                    <p style={{ maxWidth: '650px', margin: '0 auto 2rem', color: '#555', fontSize: '1.1rem' }}>
+                    <p style={{ maxWidth: '650px', margin: '0 auto 2rem', color: '#334155', fontSize: '1.1rem', lineHeight: 1.6 }}>
                       Your green parcel at <strong>{coordinates}</strong> ({formData.treeCount} {formData.species} trees across {formData.landArea} acres) 
                       has been authenticated via Earth observation satellite multispectral AI.
                     </p>
 
                     <div className="mint-highlight-box">
-                      <div style={{ fontSize: '1.1rem', color: '#666' }}>You will receive:</div>
+                      <div style={{ fontSize: '1.1rem', color: '#1e293b', fontWeight: 600 }}>You will receive:</div>
                       <div style={{ fontSize: '3.5rem', fontWeight: 'bold', color: 'var(--primary-green)', margin: '0.5rem 0' }}>
                         {scanResults ? scanResults.carbonCoinsEarned : 125} Carbon Coins
                       </div>
-                      <div style={{ color: '#888' }}>
+                      <div style={{ color: '#334155', fontWeight: 500 }}>
                         Estimated Market Liquidation Value: <strong>₹{((scanResults ? scanResults.carbonCoinsEarned : 125) * 650).toLocaleString()}</strong>
                       </div>
                     </div>

@@ -114,7 +114,8 @@ export default function SpeciesDonut({ assets = [] }) {
               y="92"
               textAnchor="middle"
               fontSize="10"
-              fill="#666"
+              fontWeight="600"
+              fill="#1e293b"
             >
               Trees
             </text>

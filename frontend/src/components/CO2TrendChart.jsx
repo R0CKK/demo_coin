@@ -84,7 +84,7 @@ export default function CO2TrendChart({ currentTons = 12.0 }) {
                   strokeDasharray="4 4"
                   strokeWidth="1"
                 />
-                <text x={padLeft - 8} y={y + 4} textAnchor="end" fontSize="10" fill="#888">
+                <text x={padLeft - 8} y={y + 4} textAnchor="end" fontSize="10" fill="#334155" fontWeight="600">
                   {val}t
                 </text>
               </g>
@@ -133,8 +133,8 @@ export default function CO2TrendChart({ currentTons = 12.0 }) {
                 y={padTop + chartHeight + 20}
                 textAnchor="middle"
                 fontSize="11"
-                fontWeight={hoveredIndex === idx ? 'bold' : 'normal'}
-                fill={hoveredIndex === idx ? '#2e7d32' : '#777'}
+                fontWeight={hoveredIndex === idx ? 'bold' : '600'}
+                fill={hoveredIndex === idx ? '#1b5e20' : '#1e293b'}
               >
                 {p.month}
               </text>
