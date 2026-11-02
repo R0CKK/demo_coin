@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import dynamic from 'next/dynamic';
 import { useRouter } from 'next/navigation';
 import Navbar from '../../components/Navbar';
@@ -8,6 +8,12 @@ import Footer from '../../components/Footer';
 import Link from 'next/link';
 import { api } from '../../lib/api';
 import { aggregateDashboardMetrics, calculateTradePayout, generateCertificateData } from '../../lib/portfolioHelper';
+import { calculateEquivalencies } from '../../lib/impactEquivalencies';
+import AnimatedCounter from '../../components/AnimatedCounter';
+import CO2TrendChart from '../../components/CO2TrendChart';
+import SpeciesDonut from '../../components/SpeciesDonut';
+import DashboardSkeleton from '../../components/DashboardSkeleton';
+import { showToast } from '../../components/Toast';
 
 const LandMap = dynamic(() => import('../../components/LandMap'), {
   ssr: false,
@@ -24,11 +30,11 @@ const DashboardPage = () => {
   const [user, setUser] = useState({ name: 'Contributor', email: '' });
   const [assets, setAssets] = useState([]);
   const [carbonCoins, setCarbonCoins] = useState(0);
-  
+
   // Modals state
   const [showTradeModal, setShowTradeModal] = useState(false);
   const [showCertModal, setShowCertModal] = useState(false);
-  
+
   // Trade state
   const [coinsToSell, setCoinsToSell] = useState(10);
   const [selectedBuyer, setSelectedBuyer] = useState({ name: 'Viksit Bharat Clean Energy Corp', price: 650 });
@@ -40,7 +46,7 @@ const DashboardPage = () => {
   const [certData, setCertData] = useState(null);
   const [portfolioView, setPortfolioView] = useState('table'); // 'table' | 'map'
 
-  const loadData = async () => {
+  const loadData = useCallback(async () => {
     if (typeof window === 'undefined') return;
 
     const loggedIn = localStorage.getItem('isLoggedIn') === 'true';
@@ -66,7 +72,7 @@ const DashboardPage = () => {
     const userAssets = await api.getAssets(email);
     setAssets(userAssets);
     setLoading(false);
-  };
+  }, [router]);
 
   useEffect(() => {
     loadData();
@@ -79,15 +85,27 @@ const DashboardPage = () => {
     };
     window.addEventListener('carbonCoinsUpdated', handleCoinUpdate);
 
+    // Escape key listener for accessible modal closing
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setShowTradeModal(false);
+        setShowCertModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+
     return () => {
       window.removeEventListener('carbonCoinsUpdated', handleCoinUpdate);
+      window.removeEventListener('keydown', handleKeyDown);
     };
-  }, []);
+  }, [loadData]);
 
   const metrics = aggregateDashboardMetrics(assets, carbonCoins);
+  const equivalencies = calculateEquivalencies(metrics.totalCo2OffsetTons);
 
   const handleLogout = () => {
     api.logout();
+    showToast('Logged out successfully.', 'info');
     router.push('/login');
   };
 
@@ -98,6 +116,7 @@ const DashboardPage = () => {
     const check = calculateTradePayout(coinsToSell, selectedBuyer.price, carbonCoins);
     if (!check.valid) {
       setTradeError(check.error);
+      showToast(check.error, 'error');
       setIsTrading(false);
       return;
     }
@@ -114,12 +133,16 @@ const DashboardPage = () => {
         setTradeReceipt(receipt);
         setCarbonCoins(receipt.newBalance);
         setIsTrading(false);
+        showToast(`🪙 Sold ${receipt.coinsSold} coins for ₹${receipt.payoutAmount.toLocaleString()}!`, 'success');
       } else {
-        setTradeError(receipt.error || 'Trade failed');
+        const err = receipt.error || 'Trade failed';
+        setTradeError(err);
+        showToast(err, 'error');
         setIsTrading(false);
       }
     } catch {
       setTradeError('Trade failed. Please try again.');
+      showToast('Trade execution failed. Check network.', 'error');
       setIsTrading(false);
     }
   };
@@ -133,19 +156,15 @@ const DashboardPage = () => {
     });
     setCertData(cert);
     setShowCertModal(true);
+    showToast('National Green Certificate generated!', 'info');
   };
 
   if (loading) {
     return (
       <div className="page-container">
         <Navbar />
-        <main className="main-content">
-          <div className="auth-container">
-            <div className="auth-form" style={{ textAlign: 'center' }}>
-              <h2>Loading Carbon Portfolio…</h2>
-              <p className="spinner" style={{ fontSize: '2rem', margin: '1rem 0' }}>⏳</p>
-            </div>
-          </div>
+        <main id="main-content" className="main-content">
+          <DashboardSkeleton />
         </main>
         <Footer />
       </div>
@@ -156,8 +175,9 @@ const DashboardPage = () => {
     <div className="page-container">
       <Navbar />
 
-      <main className="main-content">
+      <main id="main-content" className="main-content">
         <div className="dashboard-container">
+          {/* Header */}
           <div className="dashboard-header" style={{ textAlign: 'left' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
               <div>
@@ -188,34 +208,86 @@ const DashboardPage = () => {
           </div>
 
           <div className="dashboard-content">
-            {/* Dynamic Metric Cards */}
+            {/* Dynamic Metric Cards with Animated Counters */}
             <div className="dashboard-cards">
               <div className="dashboard-card stat-card-highlight">
                 <h3>Carbon Coins Wallet</h3>
                 <p className="card-value" style={{ color: 'var(--primary-green)' }}>
-                  {carbonCoins} <span style={{ fontSize: '1.2rem' }}>🪙</span>
+                  <AnimatedCounter target={carbonCoins} suffix=" 🪙" />
                 </p>
                 <small style={{ color: '#666' }}>
-                  Market Value: <strong>₹{(carbonCoins * 650).toLocaleString()}</strong>
+                  Market Value: <strong>₹<AnimatedCounter target={carbonCoins * 650} /></strong>
                 </small>
               </div>
 
               <div className="dashboard-card">
                 <h3>Verified Green Assets</h3>
-                <p className="card-value">{metrics.verifiedAssetsCount}</p>
+                <p className="card-value">
+                  <AnimatedCounter target={metrics.verifiedAssetsCount} />
+                </p>
                 <small style={{ color: 'var(--primary-green)' }}>🛰️ Sentinel-2 AI Validated</small>
               </div>
 
               <div className="dashboard-card">
                 <h3>Total CO2 Offset</h3>
-                <p className="card-value">{metrics.totalCo2OffsetTons} <span style={{ fontSize: '1.2rem' }}>Tons/yr</span></p>
-                <small style={{ color: '#666' }}>Across {metrics.totalTrees} Monitored Trees</small>
+                <p className="card-value">
+                  <AnimatedCounter target={metrics.totalCo2OffsetTons} decimals={1} suffix=" Tons/yr" />
+                </p>
+                <small style={{ color: '#666' }}>
+                  Across <AnimatedCounter target={metrics.totalTrees} /> Monitored Trees
+                </small>
               </div>
 
               <div className="dashboard-card">
                 <h3>Pending Verifications</h3>
-                <p className="card-value">{metrics.pendingDocumentsCount}</p>
+                <p className="card-value">
+                  <AnimatedCounter target={metrics.pendingDocumentsCount} />
+                </p>
                 <small style={{ color: '#888' }}>Applications in Pipeline</small>
+              </div>
+            </div>
+
+            {/* Advanced Analytics Charts Grid */}
+            <div className="dashboard-charts-grid">
+              <CO2TrendChart currentTons={metrics.totalCo2OffsetTons} />
+              <SpeciesDonut assets={assets} />
+            </div>
+
+            {/* Environmental Impact Equivalencies Section */}
+            <div className="impact-equiv-section">
+              <div className="impact-equiv-header">
+                <h2>🌍 Your Tangible Environmental Impact</h2>
+                <p>Translating your verified {metrics.totalCo2OffsetTons} metric tons of CO₂ into real-world benchmarks</p>
+              </div>
+              <div className="equiv-grid">
+                <div className="equiv-card">
+                  <span className="equiv-icon">🚗</span>
+                  <div className="equiv-stat-value">
+                    <AnimatedCounter target={equivalencies.carsOffRoad} decimals={1} />
+                  </div>
+                  <p className="equiv-desc">Passenger cars taken off Indian roads for 1 full year</p>
+                </div>
+                <div className="equiv-card">
+                  <span className="equiv-icon">🏠</span>
+                  <div className="equiv-stat-value">
+                    <AnimatedCounter target={equivalencies.homesElectricity} decimals={1} />
+                  </div>
+                  <p className="equiv-desc">Urban households’ annual electricity emissions offset</p>
+                </div>
+                <div className="equiv-card">
+                  <span className="equiv-icon">🌳</span>
+                  <div className="equiv-stat-value">
+                    <AnimatedCounter target={equivalencies.treeSeedlings} />
+                  </div>
+                  <p className="equiv-desc">Equivalent tree seedlings grown for 10 years</p>
+                </div>
+                <div className="equiv-card">
+                  <span className="equiv-icon">📱</span>
+                  <div className="equiv-stat-value">
+                    <AnimatedCounter target={equivalencies.smartphonesCharged} />
+                  </div>
+                  <p className="equiv-desc">Smartphone full battery charges offset</p>
+                </div>
               </div>
             </div>
 
@@ -339,11 +411,17 @@ const DashboardPage = () => {
 
         {/* 1. TRADE / MARKETPLACE MODAL */}
         {showTradeModal && (
-          <div className="modal-backdrop" onClick={() => setShowTradeModal(false)}>
+          <div
+            className="modal-backdrop"
+            onClick={() => setShowTradeModal(false)}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Carbon Credit Marketplace"
+          >
             <div className="modal-window" onClick={(e) => e.stopPropagation()}>
               <div className="modal-header">
                 <h2>🪙 Carbon Credit Marketplace</h2>
-                <button onClick={() => setShowTradeModal(false)} className="close-btn">×</button>
+                <button onClick={() => setShowTradeModal(false)} className="close-btn" aria-label="Close dialog">×</button>
               </div>
 
               {!tradeReceipt ? (
@@ -363,7 +441,7 @@ const DashboardPage = () => {
                           { name: 'Tata Steel Carbon Offset Program', price: 680 },
                           { name: 'Infosys Eco Action Initiative', price: 640 }
                         ];
-                        const found = buyers.find(b => b.name === e.target.value);
+                        const found = buyers.find((b) => b.name === e.target.value);
                         if (found) setSelectedBuyer(found);
                       }}
                     >
@@ -443,7 +521,13 @@ const DashboardPage = () => {
 
         {/* 2. GREEN CERTIFICATE MODAL */}
         {showCertModal && certData && (
-          <div className="modal-backdrop" onClick={() => setShowCertModal(false)}>
+          <div
+            className="modal-backdrop"
+            onClick={() => setShowCertModal(false)}
+            role="dialog"
+            aria-modal="true"
+            aria-label="National Green Capitalization Certificate"
+          >
             <div className="modal-window cert-modal" onClick={(e) => e.stopPropagation()}>
               <div className="cert-frame">
                 <div className="cert-header">

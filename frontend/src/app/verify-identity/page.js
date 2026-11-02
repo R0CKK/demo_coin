@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
 import { api } from '../../lib/api';
+import { showToast } from '../../components/Toast';
 
 // Lightweight inline SVG data URIs for sample documents for demo reliability
 const SAMPLE_AADHAAR_DATA_URI = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='400' height='250' viewBox='0 0 400 250'><rect width='400' height='250' rx='12' fill='%23fefefe' stroke='%232e7d32' stroke-width='3'/><rect width='400' height='40' fill='%232e7d32'/><text x='20' y='26' fill='white' font-family='sans-serif' font-weight='bold' font-size='16'>GOVERNMENT OF INDIA - AADHAAR</text><circle cx='60' cy='110' r='35' fill='%23e0e0e0'/><text x='52' y='116' font-size='22'>👤</text><text x='115' y='95' font-family='sans-serif' font-weight='bold' font-size='15' fill='%23333'>Raghav Sharma</text><text x='115' y='120' font-family='sans-serif' font-size='13' fill='%23666'>DOB: 12/05/1992 | Male</text><rect x='20' y='170' width='360' height='50' rx='6' fill='%23f0f7f0'/><text x='80' y='202' font-family='monospace' font-weight='bold' font-size='20' fill='%231b5e20'>XXXX XXXX 8921</text></svg>";
@@ -23,13 +24,15 @@ const VerifyIdentityPage = () => {
 
   const handleImageChange = (e, setImage, setPreview, type) => {
     const file = e.target.files[0];
-    
+
     if (file) {
       if (!file.type.match('image/jpeg') && !file.type.match('image/png')) {
-        setError(`${type} must be JPG or PNG format`);
+        const msg = `${type} must be JPG or PNG format`;
+        setError(msg);
+        showToast(msg, 'warning');
         return;
       }
-      
+
       setImage(file);
       const reader = new FileReader();
       reader.onloadend = () => {
@@ -50,11 +53,14 @@ const VerifyIdentityPage = () => {
     setPreviewAadhaar(SAMPLE_AADHAAR_DATA_URI);
     setPreviewSelfie(SAMPLE_SELFIE_DATA_URI);
     setError('');
+    showToast('⚡ Sample Aadhaar & Selfie documents loaded!', 'info');
   };
 
   const handleVerify = async () => {
     if (!aadhaarImage || !selfieImage) {
-      setError('Please upload both Aadhaar and Selfie images (or click "Auto-load Sample Docs")');
+      const msg = 'Please upload both Aadhaar and Selfie images (or click "Auto-load Sample Docs")';
+      setError(msg);
+      showToast(msg, 'warning');
       return;
     }
 
@@ -72,12 +78,14 @@ const VerifyIdentityPage = () => {
 
       setVerificationResult(result);
       setIsLoading(false);
+      showToast(`✅ Biometric verification match: ${result.matchScore}%`, 'success');
 
       setTimeout(() => {
         router.push('/dashboard');
-      }, 1500);
+      }, 1400);
     } catch {
       setError('Verification failed. Please try again.');
+      showToast('Verification failed. Please try again.', 'error');
       setIsLoading(false);
     }
   };
@@ -85,8 +93,8 @@ const VerifyIdentityPage = () => {
   return (
     <div className="page-container">
       <Navbar />
-      
-      <main className="main-content">
+
+      <main id="main-content" className="main-content">
         <div className="auth-container">
           <div className="auth-form" style={{ maxWidth: '650px' }}>
             <div className="auth-header-row">
@@ -100,13 +108,13 @@ const VerifyIdentityPage = () => {
                 ⚡ Auto-load Sample Docs
               </button>
             </div>
-            
+
             <p className="subtitle">
               Verify your identity via Aadhaar OCR and facial biometric comparison to mint and trade verified Carbon Coins.
             </p>
-            
+
             {error && <div className="error-message" style={{ textAlign: 'center', marginBottom: '1rem' }}>{error}</div>}
-            
+
             {verificationResult && (
               <div className="success-message" style={{ textAlign: 'left', lineHeight: '1.6' }}>
                 <p><strong>✅ Biometric Verification Successful!</strong></p>
@@ -115,7 +123,7 @@ const VerifyIdentityPage = () => {
                 <p>• Status: <strong>KYC Approved</strong> — Redirecting to Dashboard…</p>
               </div>
             )}
-            
+
             <div className="upload-section">
               <div className="upload-group">
                 <label className="upload-label">
@@ -133,7 +141,7 @@ const VerifyIdentityPage = () => {
                   </div>
                 )}
               </div>
-              
+
               <div className="upload-group">
                 <label className="upload-label">
                   <strong>2. Live Contributor Selfie</strong> (JPG, PNG)
@@ -151,7 +159,7 @@ const VerifyIdentityPage = () => {
                 )}
               </div>
             </div>
-            
+
             <button 
               onClick={handleVerify} 
               className="submit-button"
@@ -168,7 +176,7 @@ const VerifyIdentityPage = () => {
           </div>
         </div>
       </main>
-      
+
       <Footer />
     </div>
   );

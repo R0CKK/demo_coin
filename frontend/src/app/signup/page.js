@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { validateSignupForm } from '../../lib/validation';
 import { api } from '../../lib/api';
+import { showToast } from '../../components/Toast';
 
 const SignupPage = () => {
   const [formData, setFormData] = useState({
@@ -16,7 +17,7 @@ const SignupPage = () => {
     password: '',
     confirmPassword: ''
   });
-  
+
   const [errors, setErrors] = useState({});
   const [successMessage, setSuccessMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -24,11 +25,11 @@ const SignupPage = () => {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
-    
+    setFormData((prev) => ({ ...prev, [name]: value }));
+
     // Clear error on type
     if (errors[name]) {
-      setErrors(prev => ({ ...prev, [name]: '' }));
+      setErrors((prev) => ({ ...prev, [name]: '' }));
     }
   };
 
@@ -41,14 +42,16 @@ const SignupPage = () => {
       confirmPassword: 'password123'
     });
     setErrors({});
+    showToast('⚡ Sample contributor credentials filled!', 'info');
   };
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    
+
     const newErrors = validateSignupForm(formData);
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
+      showToast('Please fix registration form errors.', 'warning');
       return;
     }
 
@@ -63,13 +66,16 @@ const SignupPage = () => {
         password: formData.password
       });
 
-      setSuccessMessage(response.message || 'Account created successfully! Redirecting to login...');
+      const msg = response.message || 'Account created successfully!';
+      setSuccessMessage(msg);
+      showToast('🎉 Account registered! Redirecting to login...', 'success');
 
       setTimeout(() => {
         router.push('/login');
       }, 1200);
     } catch {
       setErrors({ form: 'Registration error. Please try again.' });
+      showToast('Registration failed. Please try again.', 'error');
       setIsSubmitting(false);
     }
   };
@@ -77,8 +83,8 @@ const SignupPage = () => {
   return (
     <div className="page-container">
       <Navbar />
-      
-      <main className="main-content">
+
+      <main id="main-content" className="main-content">
         <div className="auth-container">
           <div className="auth-form">
             <div className="auth-header-row">
@@ -92,7 +98,7 @@ const SignupPage = () => {
                 ⚡ Auto-fill Demo
               </button>
             </div>
-            
+
             {successMessage && (
               <div className="success-message">
                 ✅ {successMessage}
@@ -104,8 +110,8 @@ const SignupPage = () => {
                 {errors.form}
               </div>
             )}
-            
-            <form onSubmit={handleSubmit}>
+
+            <form onSubmit={handleSubmit} noValidate>
               <div className="form-group">
                 <label htmlFor="name">Full Name</label>
                 <input
@@ -116,10 +122,12 @@ const SignupPage = () => {
                   onChange={handleChange}
                   className={errors.name ? 'error' : ''}
                   placeholder="e.g. Raghav Sharma"
+                  aria-required="true"
+                  aria-invalid={!!errors.name}
                 />
                 {errors.name && <span className="error-message">{errors.name}</span>}
               </div>
-              
+
               <div className="form-group">
                 <label htmlFor="email">Email Address</label>
                 <input
@@ -130,10 +138,12 @@ const SignupPage = () => {
                   onChange={handleChange}
                   className={errors.email ? 'error' : ''}
                   placeholder="e.g. demo@carboncoin.in"
+                  aria-required="true"
+                  aria-invalid={!!errors.email}
                 />
                 {errors.email && <span className="error-message">{errors.email}</span>}
               </div>
-              
+
               <div className="form-group">
                 <label htmlFor="phone">Phone Number (10 Digits)</label>
                 <input
@@ -144,10 +154,12 @@ const SignupPage = () => {
                   onChange={handleChange}
                   className={errors.phone ? 'error' : ''}
                   placeholder="9876543210"
+                  aria-required="true"
+                  aria-invalid={!!errors.phone}
                 />
                 {errors.phone && <span className="error-message">{errors.phone}</span>}
               </div>
-              
+
               <div className="form-group">
                 <label htmlFor="password">Password</label>
                 <input
@@ -158,10 +170,12 @@ const SignupPage = () => {
                   onChange={handleChange}
                   className={errors.password ? 'error' : ''}
                   placeholder="At least 6 characters"
+                  aria-required="true"
+                  aria-invalid={!!errors.password}
                 />
                 {errors.password && <span className="error-message">{errors.password}</span>}
               </div>
-              
+
               <div className="form-group">
                 <label htmlFor="confirmPassword">Confirm Password</label>
                 <input
@@ -172,15 +186,17 @@ const SignupPage = () => {
                   onChange={handleChange}
                   className={errors.confirmPassword ? 'error' : ''}
                   placeholder="Re-enter password"
+                  aria-required="true"
+                  aria-invalid={!!errors.confirmPassword}
                 />
                 {errors.confirmPassword && <span className="error-message">{errors.confirmPassword}</span>}
               </div>
-              
+
               <button type="submit" className="submit-button" disabled={isSubmitting}>
                 {isSubmitting ? 'Registering Account...' : 'Sign Up'}
               </button>
             </form>
-            
+
             <div className="auth-footer">
               <p style={{ color: "black" }}>
                 Already have an account? <Link href="/login" className="auth-link">Log in</Link>
@@ -189,7 +205,7 @@ const SignupPage = () => {
           </div>
         </div>
       </main>
-      
+
       <Footer />
     </div>
   );

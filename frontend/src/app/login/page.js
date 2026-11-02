@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { validateLoginForm } from '../../lib/validation';
 import { api } from '../../lib/api';
+import { showToast } from '../../components/Toast';
 
 const LoginPage = () => {
   const [formData, setFormData] = useState({
@@ -20,10 +21,10 @@ const LoginPage = () => {
 
   const handleChange = (e) => {
     const { name, value } = e.target;
-    setFormData(prev => ({ ...prev, [name]: value }));
+    setFormData((prev) => ({ ...prev, [name]: value }));
 
     if (errors[name]) {
-      setErrors(prev => ({ ...prev, [name]: '' }));
+      setErrors((prev) => ({ ...prev, [name]: '' }));
     }
   };
 
@@ -34,6 +35,7 @@ const LoginPage = () => {
     try {
       const result = await api.login(credentials);
       if (result.success) {
+        showToast(`Welcome back, ${result.user.name}!`, 'success');
         // Smart routing: if KYC verified, directly go to dashboard!
         if (result.user.isIdentityVerified) {
           router.push('/dashboard');
@@ -41,11 +43,15 @@ const LoginPage = () => {
           router.push('/verify-identity');
         }
       } else {
-        setErrors({ auth: result.error || 'Invalid credentials' });
+        const msg = result.error || 'Invalid credentials';
+        setErrors({ auth: msg });
+        showToast(msg, 'error');
         setIsLoading(false);
       }
     } catch {
-      setErrors({ auth: 'Login failed. Please check your credentials.' });
+      const msg = 'Login failed. Please check your credentials.';
+      setErrors({ auth: msg });
+      showToast(msg, 'error');
       setIsLoading(false);
     }
   };
@@ -56,6 +62,7 @@ const LoginPage = () => {
       password: 'password123'
     };
     setFormData(demoCreds);
+    showToast('⚡ Logging in with pre-seeded demo account...', 'info');
     executeLogin(demoCreds);
   };
 
@@ -65,6 +72,7 @@ const LoginPage = () => {
 
     if (Object.keys(newErrors).length > 0) {
       setErrors(newErrors);
+      showToast('Please correct form validation errors.', 'warning');
       return;
     }
 
@@ -75,7 +83,7 @@ const LoginPage = () => {
     <div className="page-container">
       <Navbar />
 
-      <main className="main-content">
+      <main id="main-content" className="main-content">
         <div className="auth-container">
           <div className="auth-form">
             <div className="auth-header-row">
@@ -96,7 +104,7 @@ const LoginPage = () => {
               </div>
             )}
 
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} noValidate>
               <div className="form-group">
                 <label htmlFor="emailOrPhone">Email or Phone</label>
                 <input
@@ -107,6 +115,8 @@ const LoginPage = () => {
                   onChange={handleChange}
                   className={errors.emailOrPhone ? 'error' : ''}
                   placeholder="e.g. demo@carboncoin.in"
+                  aria-required="true"
+                  aria-invalid={!!errors.emailOrPhone}
                 />
                 {errors.emailOrPhone && <span className="error-message">{errors.emailOrPhone}</span>}
               </div>
@@ -121,6 +131,8 @@ const LoginPage = () => {
                   onChange={handleChange}
                   className={errors.password ? 'error' : ''}
                   placeholder="Enter your password"
+                  aria-required="true"
+                  aria-invalid={!!errors.password}
                 />
                 {errors.password && <span className="error-message">{errors.password}</span>}
               </div>

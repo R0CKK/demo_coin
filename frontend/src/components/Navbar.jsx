@@ -4,6 +4,8 @@ import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { api } from '../lib/api';
+import AnimatedCounter from './AnimatedCounter';
+import { showToast } from './Toast';
 
 const Navbar = () => {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
@@ -50,14 +52,15 @@ const Navbar = () => {
     api.logout();
     setIsLoggedIn(false);
     setCarbonCoins(0);
+    showToast('Logged out of CarbonCoin.', 'info');
     router.push('/login');
   };
 
   return (
-    <nav className="navbar">
+    <nav className="navbar" role="navigation" aria-label="Main navigation">
       <div className="nav-container">
         <div className="nav-logo">
-          <Link href="/" className="logo">
+          <Link href="/" className="logo" aria-label="CarbonCoin Home">
             <span className="logo-leaf">🌱</span>
             <span>CarbonCoin</span>
           </Link>
@@ -71,7 +74,9 @@ const Navbar = () => {
             <>
               <div className="nav-button coins-btn" title="Your Carbon Coins Wallet Balance">
                 <span className="coin-icon"></span>
-                <span className="coin-count">{carbonCoins} Coins</span>
+                <span className="coin-count">
+                  <AnimatedCounter target={carbonCoins} suffix=" Coins" duration={600} />
+                </span>
               </div>
               <Link href="/property-verification" className="nav-button verify-btn">
                 + Verify Asset
@@ -79,7 +84,7 @@ const Navbar = () => {
               <Link href="/dashboard" className="nav-button dashboard-btn">
                 Dashboard
               </Link>
-              <button onClick={handleLogout} className="nav-button logout-btn">
+              <button onClick={handleLogout} className="nav-button logout-btn" aria-label="Log out">
                 Logout
               </button>
             </>
