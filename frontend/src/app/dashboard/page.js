@@ -19,7 +19,7 @@ const LandMap = dynamic(() => import('../../components/LandMap'), {
   ssr: false,
   loading: () => (
     <div className="map-view-box" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#e8f5e9', height: '350px', borderRadius: '16px' }}>
-      <p style={{ color: 'var(--primary-green)' }}>🛰️ Loading Land Satellite View…</p>
+      <p style={{ color: 'var(--primary-green)' }}>Loading Land Satellite View...</p>
     </div>
   )
 });
@@ -133,7 +133,7 @@ const DashboardPage = () => {
         setTradeReceipt(receipt);
         setCarbonCoins(receipt.newBalance);
         setIsTrading(false);
-        showToast(`🪙 Sold ${receipt.coinsSold} coins for ₹${receipt.payoutAmount.toLocaleString()}!`, 'success');
+        showToast(`Sold ${receipt.coinsSold} coins for ₹${receipt.payoutAmount.toLocaleString()}`, 'success');
       } else {
         const err = receipt.error || 'Trade failed';
         setTradeError(err);
@@ -156,7 +156,7 @@ const DashboardPage = () => {
     });
     setCertData(cert);
     setShowCertModal(true);
-    showToast('National Green Certificate generated!', 'info');
+    showToast('National Green Certificate generated.', 'info');
   };
 
   if (loading) {
@@ -182,8 +182,8 @@ const DashboardPage = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem' }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '0.8rem' }}>
-                  <h1 className="dashboard-title">Welcome back, {user.name}!</h1>
-                  <span className="badge-verified">KYC Verified ✅</span>
+                  <h1 className="dashboard-title">Welcome back, {user.name}</h1>
+                  <span className="badge-verified">KYC Verified</span>
                 </div>
                 <p className="dashboard-subtitle">
                   National Green Credit Portfolio • Viksit Bharat Clean Growth Mission
@@ -195,10 +195,10 @@ const DashboardPage = () => {
                   + Verify New Asset
                 </Link>
                 <button onClick={() => setShowTradeModal(true)} className="action-button secondary">
-                  🪙 Trade / Sell Credits
+                  Trade / Sell Credits
                 </button>
                 <button onClick={openCertificate} className="action-button secondary">
-                  📜 View Certificate
+                  View Certificate
                 </button>
                 <button onClick={handleLogout} className="action-button logout-btn" style={{ padding: '0.8rem 1.4rem' }}>
                   Logout
@@ -213,7 +213,7 @@ const DashboardPage = () => {
               <div className="dashboard-card stat-card-highlight">
                 <h3>Carbon Coins Wallet</h3>
                 <p className="card-value" style={{ color: 'var(--primary-green)' }}>
-                  <AnimatedCounter target={carbonCoins} suffix=" 🪙" />
+                  <AnimatedCounter target={carbonCoins} suffix=" Coins" />
                 </p>
                 <small style={{ color: '#666' }}>
                   Market Value: <strong>₹<AnimatedCounter target={carbonCoins * 650} /></strong>
@@ -225,7 +225,7 @@ const DashboardPage = () => {
                 <p className="card-value">
                   <AnimatedCounter target={metrics.verifiedAssetsCount} />
                 </p>
-                <small style={{ color: 'var(--primary-green)' }}>🛰️ Sentinel-2 AI Validated</small>
+                <small style={{ color: 'var(--primary-green)' }}>Sentinel-2 AI Validated</small>
               </div>
 
               <div className="dashboard-card">
@@ -256,33 +256,54 @@ const DashboardPage = () => {
             {/* Environmental Impact Equivalencies Section */}
             <div className="impact-equiv-section">
               <div className="impact-equiv-header">
-                <h2>🌍 Your Tangible Environmental Impact</h2>
+                <h2>Tangible Environmental Impact</h2>
                 <p>Translating your verified {metrics.totalCo2OffsetTons} metric tons of CO₂ into real-world benchmarks</p>
               </div>
               <div className="equiv-grid">
                 <div className="equiv-card">
-                  <span className="equiv-icon">🚗</span>
+                  <div className="equiv-icon-box">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--primary-green)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="2" y="5" width="20" height="14" rx="2"/>
+                      <path d="M2 10h20"/>
+                    </svg>
+                  </div>
                   <div className="equiv-stat-value">
                     <AnimatedCounter target={equivalencies.carsOffRoad} decimals={1} />
                   </div>
                   <p className="equiv-desc">Passenger cars taken off Indian roads for 1 full year</p>
                 </div>
                 <div className="equiv-card">
-                  <span className="equiv-icon">🏠</span>
+                  <div className="equiv-icon-box">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--primary-green)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+                      <polyline points="9 22 9 12 15 12 15 22"/>
+                    </svg>
+                  </div>
                   <div className="equiv-stat-value">
                     <AnimatedCounter target={equivalencies.homesElectricity} decimals={1} />
                   </div>
                   <p className="equiv-desc">Urban households’ annual electricity emissions offset</p>
                 </div>
                 <div className="equiv-card">
-                  <span className="equiv-icon">🌳</span>
+                  <div className="equiv-icon-box">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--primary-green)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M12 2L2 7l10 5 10-5-10-5z"/>
+                      <path d="M2 17l10 5 10-5"/>
+                      <path d="M2 12l10 5 10-5"/>
+                    </svg>
+                  </div>
                   <div className="equiv-stat-value">
                     <AnimatedCounter target={equivalencies.treeSeedlings} />
                   </div>
                   <p className="equiv-desc">Equivalent tree seedlings grown for 10 years</p>
                 </div>
                 <div className="equiv-card">
-                  <span className="equiv-icon">📱</span>
+                  <div className="equiv-icon-box">
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--primary-green)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                      <rect x="5" y="2" width="14" height="20" rx="2" ry="2"/>
+                      <line x1="12" y1="18" x2="12.01" y2="18"/>
+                    </svg>
+                  </div>
                   <div className="equiv-stat-value">
                     <AnimatedCounter target={equivalencies.smartphonesCharged} />
                   </div>
@@ -295,7 +316,7 @@ const DashboardPage = () => {
             <div className="portfolio-section">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.2rem', flexWrap: 'wrap', gap: '0.8rem' }}>
                 <div>
-                  <h2 style={{ fontSize: '1.6rem', color: 'var(--dark-green)' }}>🌿 My Green Assets Portfolio</h2>
+                  <h2 style={{ fontSize: '1.6rem', color: 'var(--dark-green)' }}>My Green Assets Portfolio</h2>
                   <span style={{ fontSize: '0.95rem', color: '#666' }}>
                     Showing {assets.length} registered parcel{assets.length === 1 ? '' : 's'}
                   </span>
@@ -307,14 +328,14 @@ const DashboardPage = () => {
                     className={`layer-btn ${portfolioView === 'table' ? 'active' : ''}`}
                     onClick={() => setPortfolioView('table')}
                   >
-                    📋 Table View
+                    Table View
                   </button>
                   <button
                     type="button"
                     className={`layer-btn ${portfolioView === 'map' ? 'active' : ''}`}
                     onClick={() => setPortfolioView('map')}
                   >
-                    🛰️ Satellite Map View
+                    Satellite Map View
                   </button>
                 </div>
               </div>
@@ -329,7 +350,7 @@ const DashboardPage = () => {
               ) : portfolioView === 'map' ? (
                 <div style={{ marginTop: '1rem' }}>
                   <p style={{ color: '#555', marginBottom: '1rem', fontSize: '0.95rem' }}>
-                    Visual satellite overview of your registered green land parcels. The green perimeter polygon highlights the verified biomass canopy.
+                    Visual satellite overview of your registered green land parcels. The perimeter polygon highlights the verified biomass canopy.
                   </p>
                   <LandMap
                     initialLat={21.1458}
@@ -377,12 +398,12 @@ const DashboardPage = () => {
                           </td>
                           <td>
                             <span style={{ color: 'var(--primary-green)', fontWeight: 'bold' }}>
-                              +{asset.carbonCoinsEarned} 🪙
+                              +{asset.carbonCoinsEarned} Coins
                             </span>
                           </td>
                           <td>
                             <span className="badge-verified">
-                              {asset.status}
+                              {asset.status.replace(/[^a-zA-Z0-9\s]/g, '').trim()}
                             </span>
                           </td>
                         </tr>
@@ -396,7 +417,7 @@ const DashboardPage = () => {
             {/* Banner Call to Action */}
             <div className="impact-banner">
               <div className="impact-banner-content">
-                <h3>Empowering India's Green Capitalization 🇮🇳</h3>
+                <h3>Empowering India's Green Capitalization</h3>
                 <p>
                   Every tree you register contributes to India's Net Zero 2070 commitments under the Viksit Bharat roadmap. 
                   Turn your sustainable land into tradable economic wealth.
@@ -420,7 +441,7 @@ const DashboardPage = () => {
           >
             <div className="modal-window" onClick={(e) => e.stopPropagation()}>
               <div className="modal-header">
-                <h2>🪙 Carbon Credit Marketplace</h2>
+                <h2>Carbon Credit Marketplace</h2>
                 <button onClick={() => setShowTradeModal(false)} className="close-btn" aria-label="Close dialog">×</button>
               </div>
 
@@ -487,14 +508,18 @@ const DashboardPage = () => {
                       style={{ flex: 2 }}
                       disabled={isTrading || carbonCoins < coinsToSell || coinsToSell <= 0}
                     >
-                      {isTrading ? 'Executing Liquidation… ⏳' : `Confirm Sale of ${coinsToSell} Coins`}
+                      {isTrading ? 'Executing Liquidation...' : `Confirm Sale of ${coinsToSell} Coins`}
                     </button>
                   </div>
                 </div>
               ) : (
                 <div style={{ textAlign: 'center' }}>
-                  <div style={{ fontSize: '3.5rem', marginBottom: '0.5rem' }}>🎉</div>
-                  <h3 style={{ color: 'var(--primary-green)', fontSize: '1.6rem' }}>Trade Successfully Executed!</h3>
+                  <div style={{ width: '56px', height: '56px', borderRadius: '50%', backgroundColor: '#e8f5e9', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1rem', color: 'var(--primary-green)' }}>
+                    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M20 6L9 17l-5-5"/>
+                    </svg>
+                  </div>
+                  <h3 style={{ color: 'var(--primary-green)', fontSize: '1.6rem' }}>Trade Successfully Executed</h3>
                   <div className="receipt-box">
                     <p><strong>Transaction Receipt:</strong> <code>{tradeReceipt.receiptId}</code></p>
                     <p><strong>Coins Sold:</strong> {tradeReceipt.coinsSold} Carbon Coins</p>
@@ -531,7 +556,9 @@ const DashboardPage = () => {
             <div className="modal-window cert-modal" onClick={(e) => e.stopPropagation()}>
               <div className="cert-frame">
                 <div className="cert-header">
-                  <div className="cert-emblem">🇮🇳</div>
+                  <div style={{ fontSize: '1.2rem', fontWeight: 'bold', color: '#1b5e20', letterSpacing: '2px', marginBottom: '4px' }}>
+                    GOVERNMENT OF INDIA
+                  </div>
                   <h2>NATIONAL GREEN CAPITALIZATION CERTIFICATE</h2>
                   <p>VIKSIT BHARAT 2047 MISSION • CARBONCOIN MARKETPLACE</p>
                 </div>
@@ -554,7 +581,7 @@ const DashboardPage = () => {
 
                   <div className="cert-footer-row">
                     <div>
-                      <div className="cert-qr">🏁 QR VERIFIED</div>
+                      <div className="cert-qr">QR VERIFIED</div>
                       <div className="cert-serial">Serial: {certData.serialNumber}</div>
                     </div>
                     <div style={{ textAlign: 'right' }}>
@@ -567,7 +594,7 @@ const DashboardPage = () => {
 
               <div style={{ textAlign: 'center', marginTop: '1.5rem' }}>
                 <button onClick={() => window.print()} className="action-button primary" style={{ marginRight: '1rem' }}>
-                  🖨️ Print / Download PDF
+                  Print / Download PDF
                 </button>
                 <button onClick={() => setShowCertModal(false)} className="action-button secondary">
                   Close

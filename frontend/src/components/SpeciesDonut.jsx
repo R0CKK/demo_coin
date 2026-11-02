@@ -48,7 +48,7 @@ export default function SpeciesDonut({ assets = [] }) {
     <div className="species-donut-card">
       <div className="chart-header">
         <div>
-          <h3 className="chart-title">🌿 Tree Species Canopy Composition</h3>
+          <h3 className="chart-title">Tree Species Canopy Composition</h3>
           <p className="chart-subtitle">Biomass Diversity Across Registered Parcels</p>
         </div>
         <div className="chart-stat-badge">

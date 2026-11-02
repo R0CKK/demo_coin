@@ -62,7 +62,7 @@ const LoginPage = () => {
       password: 'password123'
     };
     setFormData(demoCreds);
-    showToast('⚡ Logging in with pre-seeded demo account...', 'info');
+    showToast('Logging in with pre-seeded demo account...', 'info');
     executeLogin(demoCreds);
   };
 
@@ -94,7 +94,7 @@ const LoginPage = () => {
                 className="demo-autofill-btn"
                 title="Log in directly with pre-seeded demo account"
               >
-                ⚡ 1-Click Demo Login
+                1-Click Demo Login
               </button>
             </div>
 
@@ -138,7 +138,7 @@ const LoginPage = () => {
               </div>
 
               <button type="submit" className="submit-button" disabled={isLoading}>
-                {isLoading ? 'Authenticating… ⏳' : 'Log In'}
+                {isLoading ? 'Authenticating...' : 'Log In'}
               </button>
             </form>
 

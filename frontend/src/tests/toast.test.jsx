@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import React from 'react';
-import { render, screen, act } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import ToastProvider, { showToast } from '../components/Toast';
 
 describe('Toast Notification System', () => {
@@ -13,18 +13,16 @@ describe('Toast Notification System', () => {
     expect(screen.getByText('App Content')).toBeDefined();
   });
 
-  it('displays a toast when showToast is called', () => {
+  it('displays a toast when showToast is called', async () => {
     render(
       <ToastProvider>
         <div>Dashboard</div>
       </ToastProvider>
     );
 
-    act(() => {
-      showToast('Asset verified successfully!', 'success');
-    });
+    showToast('Asset verified successfully!', 'success');
 
-    const toastElement = screen.getByText('Asset verified successfully!');
+    const toastElement = await screen.findByText('Asset verified successfully!');
     expect(toastElement).toBeDefined();
   });
 });

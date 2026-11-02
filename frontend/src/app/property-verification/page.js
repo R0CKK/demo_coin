@@ -16,12 +16,12 @@ const LandMap = dynamic(() => import('../../components/LandMap'), {
   ssr: false,
   loading: () => (
     <div className="map-view-box" style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#e8f5e9', height: '400px', borderRadius: '16px' }}>
-      <p style={{ color: 'var(--primary-green)', fontWeight: 'bold' }}>🛰️ Initializing Interactive Satellite Map…</p>
+      <p style={{ color: 'var(--primary-green)', fontWeight: 'bold' }}>Initializing Interactive Satellite Map...</p>
     </div>
   )
 });
 
-const SAMPLE_PATTA_SVG = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='350' height='220' viewBox='0 0 350 220'><rect width='350' height='220' rx='8' fill='%23fffde7' stroke='%23fbc02d' stroke-width='2'/><rect width='350' height='35' fill='%23fbc02d'/><text x='15' y='24' fill='%23333' font-family='sans-serif' font-weight='bold' font-size='14'>REVENUE DEPT - 7/12 LAND RECORD EXTRACT</text><text x='20' y='65' font-family='monospace' font-size='12' fill='%23444'>District: Nagpur | Taluka: Katol</text><text x='20' y='90' font-family='monospace' font-size='12' fill='%23444'>Survey / Gat No: 712/44A</text><text x='20' y='115' font-family='monospace' font-size='12' fill='%23444'>Land Area: 3.50 Hectare / Acre</text><text x='20' y='140' font-family='monospace' font-size='12' fill='%23444'>Land Use: Agricultural & Agroforestry</text><rect x='20' y='160' width='160' height='40' fill='%23e8f5e9' rx='4'/><text x='30' y='185' font-family='sans-serif' font-weight='bold' font-size='12' fill='%232e7d32'>✅ TITLE VERIFIED</text></svg>";
+const SAMPLE_PATTA_SVG = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='350' height='220' viewBox='0 0 350 220'><rect width='350' height='220' rx='8' fill='%23fffde7' stroke='%23fbc02d' stroke-width='2'/><rect width='350' height='35' fill='%23fbc02d'/><text x='15' y='24' fill='%23333' font-family='sans-serif' font-weight='bold' font-size='14'>REVENUE DEPT - 7/12 LAND RECORD EXTRACT</text><text x='20' y='65' font-family='monospace' font-size='12' fill='%23444'>District: Nagpur | Taluka: Katol</text><text x='20' y='90' font-family='monospace' font-size='12' fill='%23444'>Survey / Gat No: 712/44A</text><text x='20' y='115' font-family='monospace' font-size='12' fill='%23444'>Land Area: 3.50 Hectare / Acre</text><text x='20' y='140' font-family='monospace' font-size='12' fill='%23444'>Land Use: Agricultural & Agroforestry</text><rect x='20' y='160' width='160' height='40' fill='%23e8f5e9' rx='4'/><text x='30' y='185' font-family='sans-serif' font-weight='bold' font-size='12' fill='%232e7d32'>TITLE VERIFIED</text></svg>";
 
 const SAMPLE_CANOPY_SVG = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='350' height='220' viewBox='0 0 350 220'><rect width='350' height='220' rx='8' fill='%23e8f5e9'/><circle cx='80' cy='110' r='50' fill='%232e7d32' opacity='0.7'/><circle cx='150' cy='90' r='60' fill='%23388e3c' opacity='0.8'/><circle cx='220' cy='120' r='55' fill='%234caf50' opacity='0.75'/><circle cx='290' cy='100' r='45' fill='%231b5e20' opacity='0.85'/><text x='20' y='200' font-family='sans-serif' font-weight='bold' font-size='13' fill='%231b5e20'>SENTINEL-2 CANOPY COVERAGE</text></svg>";
 
@@ -71,13 +71,13 @@ const PropertyVerificationPage = () => {
     setCanopyPhoto(SAMPLE_CANOPY_SVG);
     setCoordinates('21.1458° N, 79.0882° E');
     setCoordPoints({ lat: 21.1458, lng: 79.0882 });
-    showToast('⚡ Sample parcel information autofilled!', 'info');
+    showToast('Sample parcel information autofilled.', 'info');
   };
 
   const loadSampleDocs = () => {
     setPattaDoc(SAMPLE_PATTA_SVG);
     setCanopyPhoto(SAMPLE_CANOPY_SVG);
-    showToast('⚡ Sample 7/12 land records loaded!', 'info');
+    showToast('Sample 7/12 land records loaded.', 'info');
   };
 
   const handleLocationPicked = (loc) => {
@@ -115,7 +115,7 @@ const PropertyVerificationPage = () => {
             confidence: '98.7%'
           });
           setIsScanning(false);
-          showToast(`✅ Sentinel-2 AI scan complete! NDVI: ${ndvi}`, 'success');
+          showToast(`Sentinel-2 AI scan complete. NDVI: ${ndvi}`, 'success');
           return 100;
         }
         return prev + 15;
@@ -142,14 +142,14 @@ const PropertyVerificationPage = () => {
 
       setMintedSuccess(true);
       setIsMinting(false);
-      showToast('🎉 Carbon Coins minted successfully to your wallet!', 'success');
+      showToast('Carbon Coins minted successfully to your wallet.', 'success');
 
       setTimeout(() => {
         router.push('/dashboard');
       }, 1400);
     } catch {
       setIsMinting(false);
-      showToast('Asset registered! Loading portfolio...', 'info');
+      showToast('Asset registered. Loading portfolio...', 'info');
       router.push('/dashboard');
     }
   };
@@ -199,7 +199,7 @@ const PropertyVerificationPage = () => {
                     <div className="wizard-card-header">
                       <h2>Step 1: Green Asset Information</h2>
                       <button type="button" onClick={fillSampleAsset} className="demo-autofill-btn">
-                        ⚡ Auto-fill Sample Asset
+                        Auto-fill Sample Asset
                       </button>
                     </div>
 
@@ -293,7 +293,7 @@ const PropertyVerificationPage = () => {
                     <div className="wizard-actions">
                       <Link href="/dashboard" className="action-button secondary">Cancel</Link>
                       <button onClick={() => setCurrentStep(2)} className="action-button primary">
-                        Next: Interactive Map & Land Pin →
+                        Next: Interactive Map & Land Pin
                       </button>
                     </div>
                   </div>
@@ -307,13 +307,13 @@ const PropertyVerificationPage = () => {
                     <div className="wizard-card-header">
                       <h2>Step 2: Add Your Land on Interactive Map</h2>
                       <button type="button" onClick={loadSampleDocs} className="demo-autofill-btn">
-                        ⚡ Load Sample Land Docs
+                        Load Sample Land Docs
                       </button>
                     </div>
 
                     <p className="wizard-card-desc">
-                      Pinpoint your land parcel on the satellite map below. You can search your village/district, 
-                      click anywhere on the map, drag the <strong>🌱 pin</strong>, or use quick presets to define your <strong>{formData.landArea} Acre</strong> parcel.
+                      Pinpoint your land parcel on the satellite map below. You can search your village or district, 
+                      click anywhere on the map, drag the position pin, or use quick presets to define your <strong>{formData.landArea} Acre</strong> parcel.
                     </p>
 
                     {/* Interactive Leaflet Map */}
@@ -358,7 +358,7 @@ const PropertyVerificationPage = () => {
                     </div>
 
                     <div className="wizard-actions">
-                      <button onClick={() => setCurrentStep(1)} className="action-button secondary">← Back</button>
+                      <button onClick={() => setCurrentStep(1)} className="action-button secondary">Back</button>
                       <button 
                         onClick={() => {
                           if (!pattaDoc || !canopyPhoto) {
@@ -368,7 +368,7 @@ const PropertyVerificationPage = () => {
                         }} 
                         className="action-button primary"
                       >
-                        Next: AI Satellite Verification →
+                        Next: AI Satellite Verification
                       </button>
                     </div>
                   </div>
@@ -409,7 +409,7 @@ const PropertyVerificationPage = () => {
                     {!isScanning && !scanResults && (
                       <div style={{ textAlign: 'center', margin: '2rem 0' }}>
                         <button onClick={handleStartScan} className="action-button primary" style={{ fontSize: '1.2rem', padding: '1rem 2.5rem' }}>
-                          🛰️ Start Satellite AI Scan
+                          Start Satellite AI Scan
                         </button>
                       </div>
                     )}
@@ -417,7 +417,7 @@ const PropertyVerificationPage = () => {
                     {scanResults && (
                       <div className="scan-results-box">
                         <div className="scan-results-header">
-                          <span className="badge-verified">✅ Satellite Verification Successful</span>
+                          <span className="badge-verified">Satellite Verification Successful</span>
                           <span>Confidence: <strong>{scanResults.confidence}</strong></span>
                         </div>
 
@@ -434,15 +434,15 @@ const PropertyVerificationPage = () => {
                           </div>
                           <div className="dashboard-card">
                             <h3>Carbon Coins to Issue</h3>
-                            <p className="card-value" style={{ color: '#ff9800' }}>{scanResults.carbonCoinsEarned} 🪙</p>
+                            <p className="card-value" style={{ color: '#2e7d32' }}>{scanResults.carbonCoinsEarned} Coins</p>
                             <small>1 Ton CO2 = 10 CarbonCoins</small>
                           </div>
                         </div>
 
                         <div className="wizard-actions">
-                          <button onClick={() => setCurrentStep(2)} className="action-button secondary">← Back to Map</button>
+                          <button onClick={() => setCurrentStep(2)} className="action-button secondary">Back to Map</button>
                           <button onClick={() => setCurrentStep(4)} className="action-button primary">
-                            Proceed to Mint Carbon Coins →
+                            Proceed to Mint Carbon Coins
                           </button>
                         </div>
                       </div>
@@ -455,9 +455,13 @@ const PropertyVerificationPage = () => {
               {currentStep === 4 && (
                 <StepTransition stepKey={4}>
                   <div className="wizard-card" style={{ textAlign: 'center', padding: '3rem 2rem' }}>
-                    <div style={{ fontSize: '4rem', marginBottom: '1rem' }}>🎉</div>
+                    <div style={{ width: '64px', height: '64px', borderRadius: '50%', backgroundColor: '#e8f5e9', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1.5rem', color: 'var(--primary-green)' }}>
+                      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M20 6L9 17l-5-5"/>
+                      </svg>
+                    </div>
                     <h2 style={{ color: 'var(--primary-green)', fontSize: '2.2rem', marginBottom: '0.8rem' }}>
-                      Ready to Mint Verified Carbon Credits!
+                      Ready to Mint Verified Carbon Credits
                     </h2>
                     <p style={{ maxWidth: '650px', margin: '0 auto 2rem', color: '#555', fontSize: '1.1rem' }}>
                       Your green parcel at <strong>{coordinates}</strong> ({formData.treeCount} {formData.species} trees across {formData.landArea} acres) 
@@ -467,7 +471,7 @@ const PropertyVerificationPage = () => {
                     <div className="mint-highlight-box">
                       <div style={{ fontSize: '1.1rem', color: '#666' }}>You will receive:</div>
                       <div style={{ fontSize: '3.5rem', fontWeight: 'bold', color: 'var(--primary-green)', margin: '0.5rem 0' }}>
-                        {scanResults ? scanResults.carbonCoinsEarned : 125} Carbon Coins 🪙
+                        {scanResults ? scanResults.carbonCoinsEarned : 125} Carbon Coins
                       </div>
                       <div style={{ color: '#888' }}>
                         Estimated Market Liquidation Value: <strong>₹{((scanResults ? scanResults.carbonCoinsEarned : 125) * 650).toLocaleString()}</strong>
@@ -476,7 +480,7 @@ const PropertyVerificationPage = () => {
 
                     {mintedSuccess && (
                       <div className="success-message" style={{ margin: '2rem auto', maxWidth: '500px' }}>
-                        ✅ Carbon Coins minted to your wallet! Updating dashboard…
+                        Carbon Coins minted to your wallet! Updating dashboard...
                       </div>
                     )}
 
@@ -487,7 +491,7 @@ const PropertyVerificationPage = () => {
                         disabled={isMinting || mintedSuccess}
                         style={{ maxWidth: '380px', fontSize: '1.2rem', padding: '1.1rem' }}
                       >
-                        {isMinting ? 'Minting Credits on Ledger… ⏳' : 'Claim Carbon Coins & View Portfolio'}
+                        {isMinting ? 'Minting Credits on Ledger...' : 'Claim Carbon Coins & View Portfolio'}
                       </button>
                     </div>
                   </div>

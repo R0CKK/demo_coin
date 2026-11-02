@@ -27,7 +27,7 @@ const DEFAULT_DEMO_ASSETS = [
     state: 'Maharashtra',
     district: 'Nagpur',
     surveyNumber: 'MH-NGP-712-44A',
-    status: 'AI Verified 🛰️',
+    status: 'AI Verified',
     ndviScore: 0.74,
     co2OffsetTons: 12.0,
     carbonCoinsEarned: 120,
@@ -214,7 +214,7 @@ export const api = {
 
       result = {
         verified: true,
-        status: 'AI Verified 🛰️',
+        status: 'AI Verified',
         satelliteProvider: 'Sentinel-2 / Landsat 9 Multi-Spectral',
         ndviScore,
         canopyDensity: `${Math.round(ndviScore * 100)}%`,
@@ -235,7 +235,7 @@ export const api = {
         state: state || 'Maharashtra',
         district: district || 'Nagpur',
         surveyNumber: surveyNumber || `IN-SRV-${Math.floor(100 + Math.random() * 900)}`,
-        status: 'AI Verified 🛰️',
+        status: 'AI Verified',
         ndviScore: result.ndviScore,
         co2OffsetTons: result.co2SequesteredTons,
         carbonCoinsEarned: result.carbonCoinsIssued,

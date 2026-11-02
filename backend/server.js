@@ -35,7 +35,7 @@ const assets = [
     state: "Maharashtra",
     district: "Nagpur",
     surveyNumber: "MH-NGP-712-44A",
-    status: "AI Verified 🛰️",
+    status: "AI Verified",
     ndviScore: 0.74,
     co2OffsetTons: 12.0,
     carbonCoinsEarned: 120,
@@ -268,7 +268,7 @@ app.post("/api/assets/verify", (req, res) => {
 
   res.json({
     verified: true,
-    status: "AI Verified 🛰️",
+    status: "AI Verified",
     satelliteProvider: "Sentinel-2 / Landsat 9 Multi-Spectral",
     ndviScore: metrics.ndviScore,
     canopyDensity: `${Math.round(metrics.ndviScore * 100)}%`,

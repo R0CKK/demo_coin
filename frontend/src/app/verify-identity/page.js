@@ -78,7 +78,7 @@ const VerifyIdentityPage = () => {
 
       setVerificationResult(result);
       setIsLoading(false);
-      showToast(`✅ Biometric verification match: ${result.matchScore}%`, 'success');
+      showToast(`Biometric verification match: ${result.matchScore}%`, 'success');
 
       setTimeout(() => {
         router.push('/dashboard');
@@ -105,7 +105,7 @@ const VerifyIdentityPage = () => {
                 className="demo-autofill-btn"
                 title="Instant sample document loader for demo"
               >
-                ⚡ Auto-load Sample Docs
+                Auto-load Sample Docs
               </button>
             </div>
 
@@ -117,7 +117,7 @@ const VerifyIdentityPage = () => {
 
             {verificationResult && (
               <div className="success-message" style={{ textAlign: 'left', lineHeight: '1.6' }}>
-                <p><strong>✅ Biometric Verification Successful!</strong></p>
+                <p><strong>Biometric Verification Successful</strong></p>
                 <p>• Facial Match Confidence: <strong>{verificationResult.matchScore || '98.4'}%</strong></p>
                 <p>• Masked Aadhaar: <code>{verificationResult.aadhaarMasked || 'XXXX-XXXX-8921'}</code></p>
                 <p>• Status: <strong>KYC Approved</strong> — Redirecting to Dashboard…</p>
@@ -167,7 +167,7 @@ const VerifyIdentityPage = () => {
             >
               {isLoading ? (
                 <span>
-                  Simulating AI Facial & OCR Verification… <span className="spinner">⏳</span>
+                  Simulating AI Facial & OCR Verification...
                 </span>
               ) : (
                 'Run AI Biometric Verification'

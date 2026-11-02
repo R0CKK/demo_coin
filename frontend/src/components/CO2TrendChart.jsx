@@ -42,7 +42,7 @@ export default function CO2TrendChart({ currentTons = 12.0 }) {
     <div className="co2-trend-chart-card">
       <div className="chart-header">
         <div>
-          <h3 className="chart-title">📈 Annual CO₂ Sequestration Growth</h3>
+          <h3 className="chart-title">Annual CO₂ Sequestration Growth</h3>
           <p className="chart-subtitle">12-Month Earth Observation Biomass Yield Curve</p>
         </div>
         <div className="chart-stat-badge">

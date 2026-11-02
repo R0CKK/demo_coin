@@ -42,7 +42,7 @@ const SignupPage = () => {
       confirmPassword: 'password123'
     });
     setErrors({});
-    showToast('⚡ Sample contributor credentials filled!', 'info');
+    showToast('Sample contributor credentials filled.', 'info');
   };
 
   const handleSubmit = async (e) => {
@@ -68,7 +68,7 @@ const SignupPage = () => {
 
       const msg = response.message || 'Account created successfully!';
       setSuccessMessage(msg);
-      showToast('🎉 Account registered! Redirecting to login...', 'success');
+      showToast('Account registered! Redirecting to login...', 'success');
 
       setTimeout(() => {
         router.push('/login');
@@ -95,13 +95,13 @@ const SignupPage = () => {
                 className="demo-autofill-btn"
                 title="Fill sample demo credentials"
               >
-                ⚡ Auto-fill Demo
+                Auto-fill Demo
               </button>
             </div>
 
             {successMessage && (
               <div className="success-message">
-                ✅ {successMessage}
+                {successMessage}
               </div>
             )}
 

@@ -41,8 +41,13 @@ export default function LandMap({
 
   // Compute bounding box / polygon around pin based on acres
   const updateParcelBoundary = (L, map, lat, lng, acres) => {
+    if (!map || !L) return;
     if (polygonRef.current) {
-      map.removeLayer(polygonRef.current);
+      try {
+        map.removeLayer(polygonRef.current);
+      } catch {
+        // ignore
+      }
     }
 
     // 1 acre = ~4046.86 m2. Radius in meters: sqrt(area / pi)
@@ -62,7 +67,7 @@ export default function LandMap({
     ];
 
     polygonRef.current = L.polygon(polygonCoords, {
-      color: '#4caf50',
+      color: '#2e7d32',
       weight: 3,
       fillColor: '#81c784',
       fillOpacity: showScanEffect ? 0.5 : 0.35,
@@ -71,7 +76,7 @@ export default function LandMap({
 
     polygonRef.current.bindPopup(`
       <div style="font-family: sans-serif; font-size: 13px; line-height: 1.5;">
-        <strong style="color: #2e7d32;">🌱 Verified Green Parcel</strong><br/>
+        <strong style="color: #2e7d32;">Verified Green Parcel</strong><br/>
         Area: <strong>${acres} Acres</strong> (~${Math.round(areaM2).toLocaleString()} m²)<br/>
         Lat: <strong>${lat.toFixed(5)}</strong>, Lng: <strong>${lng.toFixed(5)}</strong>
       </div>
@@ -85,11 +90,27 @@ export default function LandMap({
       if (typeof window === 'undefined' || !mapContainerRef.current) return;
       if (mapInstanceRef.current) return; // already initialized
 
+      const container = mapContainerRef.current;
+
       const L = await import('leaflet');
+      if (!isMounted || !mapContainerRef.current) return;
       LRef.current = L;
 
+      // Defensive cleanup: if container already has a leaflet id, ensure instance is destroyed
+      if (container._leaflet_id) {
+        if (mapInstanceRef.current) {
+          try {
+            mapInstanceRef.current.remove();
+          } catch {
+            // ignore
+          }
+          mapInstanceRef.current = null;
+        }
+        delete container._leaflet_id;
+      }
+
       // Create Map
-      const map = L.map(mapContainerRef.current, {
+      const map = L.map(container, {
         center: [initialLat, initialLng],
         zoom: 14,
         zoomControl: true,
@@ -117,29 +138,31 @@ export default function LandMap({
       satelliteLayer.addTo(map);
       setActiveLayers({ satellite: satelliteLayer, streets: streetsLayer });
 
-      // Custom Sprout Marker Icon
+      // Clean SVG pin marker icon
       const customPinIcon = L.divIcon({
         className: 'custom-map-pin',
         html: `
           <div style="
             background: #2e7d32;
-            border: 3px solid #ffffff;
+            border: 2px solid #ffffff;
             border-radius: 50% 50% 50% 0;
             transform: rotate(-45deg);
-            width: 36px;
-            height: 36px;
-            box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+            width: 32px;
+            height: 32px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.4);
             display: flex;
             align-items: center;
             justify-content: center;
             cursor: pointer;
           ">
-            <span style="transform: rotate(45deg); font-size: 18px;">🌱</span>
+            <svg style="transform: rotate(45deg); width: 16px; height: 16px; fill: white;" viewBox="0 0 24 24">
+              <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5s1.12-2.5 2.5-2.5 2.5 1.12 2.5 2.5-1.12 2.5-2.5 2.5z"/>
+            </svg>
           </div>
         `,
-        iconSize: [36, 36],
-        iconAnchor: [18, 36],
-        popupAnchor: [0, -36]
+        iconSize: [32, 32],
+        iconAnchor: [16, 32],
+        popupAnchor: [0, -32]
       });
 
       // Place Marker
@@ -187,8 +210,15 @@ export default function LandMap({
     return () => {
       isMounted = false;
       if (mapInstanceRef.current) {
-        mapInstanceRef.current.remove();
+        try {
+          mapInstanceRef.current.remove();
+        } catch {
+          // ignore
+        }
         mapInstanceRef.current = null;
+      }
+      if (mapContainerRef.current && mapContainerRef.current._leaflet_id) {
+        delete mapContainerRef.current._leaflet_id;
       }
     };
   }, []);
@@ -274,7 +304,7 @@ export default function LandMap({
       // Deduplicate
       const combined = [...localMatches];
       for (const onl of onlineMatches) {
-        if (!combined.some(c => Math.abs(c.lat - onl.lat) < 0.05 && Math.abs(c.lng - onl.lng) < 0.05)) {
+        if (!combined.some((c) => Math.abs(c.lat - onl.lat) < 0.05 && Math.abs(c.lng - onl.lng) < 0.05)) {
           combined.push(onl);
         }
       }
@@ -321,7 +351,7 @@ export default function LandMap({
         setIsLocating(false);
         const { latitude, longitude } = position.coords;
         jumpToLocation({
-          name: 'Your Current Location',
+          name: 'Current Location',
           lat: latitude,
           lng: longitude,
           state: 'Local Region',
@@ -330,7 +360,6 @@ export default function LandMap({
       },
       () => {
         setIsLocating(false);
-        // Fallback to Nagpur demo coordinates
         jumpToLocation(PRESET_LOCATIONS[0]);
       },
       { timeout: 5000 }
@@ -345,10 +374,24 @@ export default function LandMap({
       {!readOnly && (
         <div className="map-search-bar-container">
           <div className="search-input-wrapper">
-            <span className="search-icon">🔍</span>
+            <svg
+              className="search-icon-svg"
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#2e7d32"
+              strokeWidth="2.5"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              style={{ marginRight: '8px' }}
+            >
+              <circle cx="11" cy="11" r="8" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
             <input
               type="text"
-              placeholder="Search your village, city, district, or pin code (e.g. Katol, Pune, Wayanad, 440001)..."
+              placeholder="Search village, district, or pin code (e.g. Katol, Pune, Wayanad, 440001)..."
               value={searchQuery}
               onChange={handleSearchChange}
               onKeyDown={handleKeyDown}
@@ -374,7 +417,7 @@ export default function LandMap({
               className="search-submit-btn"
               disabled={isSearching}
             >
-              {isSearching ? 'Searching… ⏳' : 'Locate on Map'}
+              {isSearching ? 'Searching...' : 'Locate on Map'}
             </button>
           </div>
 
@@ -387,7 +430,7 @@ export default function LandMap({
                   className="search-result-item"
                   onClick={() => selectSearchResult(item)}
                 >
-                  <div className="result-name">📍 {item.name}</div>
+                  <div className="result-name">{item.name}</div>
                   <div className="result-sub">
                     {item.district}, {item.state} • {item.lat.toFixed(4)}° N, {item.lng.toFixed(4)}° E
                   </div>
@@ -407,14 +450,14 @@ export default function LandMap({
               className={`layer-btn ${mapType === 'satellite' ? 'active' : ''}`}
               onClick={() => toggleMapType('satellite')}
             >
-              🛰️ Satellite Imagery
+              Satellite Imagery
             </button>
             <button
               type="button"
               className={`layer-btn ${mapType === 'streets' ? 'active' : ''}`}
               onClick={() => toggleMapType('streets')}
             >
-              🗺️ Street Map
+              Street Map
             </button>
           </div>
 
@@ -424,7 +467,7 @@ export default function LandMap({
             onClick={handleUseCurrentLocation}
             disabled={isLocating}
           >
-            {isLocating ? '📍 Pinpointing GPS…' : '📍 Use My GPS Location'}
+            {isLocating ? 'Pinpointing GPS...' : 'Use My GPS Location'}
           </button>
         </div>
       )}
@@ -438,7 +481,7 @@ export default function LandMap({
           <div className="map-satellite-scan-overlay">
             <div className="satellite-scan-line"></div>
             <div className="satellite-tag">
-              🛰️ SENTINEL-2 MULTI-SPECTRAL CANOPY SCAN ACTIVE
+              SENTINEL-2 MULTI-SPECTRAL CANOPY SCAN ACTIVE
             </div>
           </div>
         )}
@@ -447,7 +490,7 @@ export default function LandMap({
       {/* 4. Preset Indian Agricultural Hubs */}
       {!readOnly && (
         <div className="presets-bar">
-          <span className="presets-label">⚡ Quick Farming Hubs:</span>
+          <span className="presets-label">Quick Farming Hubs:</span>
           {PRESET_LOCATIONS.map((loc) => (
             <button
               key={loc.name}
@@ -464,7 +507,7 @@ export default function LandMap({
       {/* 5. Coordinates readout and instruction pill */}
       <div className="coordinates-readout-card">
         <div className="coord-info">
-          <span className="coord-icon">📍</span>
+          <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: 'var(--primary-green)' }} />
           <div>
             <div className="coord-val">
               <strong>{formattedDisplay}</strong>
@@ -472,7 +515,7 @@ export default function LandMap({
             <div className="coord-hint">
               {readOnly
                 ? 'Target land parcel coordinates'
-                : 'Search above, click anywhere on the satellite map, or drag the 🌱 pin to place your land parcel.'}
+                : 'Search above, click anywhere on the satellite map, or drag the pin to position your land parcel.'}
             </div>
           </div>
         </div>
