@@ -1,6 +1,8 @@
 CREATE EXTENSION IF NOT EXISTS postgis;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
+CREATE SEQUENCE IF NOT EXISTS credit_batch_serial_seq START 1000;
+
 CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL,
@@ -23,9 +25,21 @@ CREATE TABLE IF NOT EXISTS kyc_verifications (
   verified_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
+CREATE TABLE IF NOT EXISTS parcel_clusters (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  name TEXT NOT NULL,
+  fpo_code TEXT UNIQUE NOT NULL,
+  district TEXT NOT NULL,
+  state TEXT NOT NULL,
+  owner_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  status TEXT NOT NULL DEFAULT 'ACTIVE' CHECK (status IN ('ACTIVE', 'ARCHIVED')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 CREATE TABLE IF NOT EXISTS parcels (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   owner_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+  cluster_id UUID REFERENCES parcel_clusters(id) ON DELETE SET NULL,
   asset_type TEXT NOT NULL,
   species TEXT NOT NULL,
   declared_tree_count INTEGER NOT NULL CHECK (declared_tree_count >= 0),

@@ -1,5 +1,5 @@
 /**
- * API Client with JWT Auth & Honest Offline Preview Fallback
+ * API Client with JWT Auth, /auth/me Sync & Honest Offline Preview Fallback
  */
 
 import { buildClosedParcelGeoJson } from './geojsonHelper';
@@ -39,6 +39,7 @@ const DEFAULT_DEMO_ASSETS = [
     carbonCoinsEarned: 12.0,
     serialId: 'IN-CC-2026-MH-000101',
     tco2eAvailable: 12.0,
+    geometry: buildClosedParcelGeoJson(21.2721, 78.5869, 3.5),
     verifiedAt: '2026-02-15T10:00:00.000Z'
   }
 ];
@@ -54,16 +55,45 @@ export const api = {
     if (typeof window === 'undefined') return null;
     const name = localStorage.getItem('userName') || 'Demo Contributor';
     const email = localStorage.getItem('userEmail') || 'demo@carboncoin.in';
+    const role = localStorage.getItem('userRole') || 'farmer';
     const isLoggedIn = localStorage.getItem('isLoggedIn') === 'true';
     const isIdentityVerified = localStorage.getItem('identityVerified') === 'true';
     const carbonCoins = parseFloat(localStorage.getItem('carbonCoins') || '12');
     return {
       name,
       email,
+      role,
       isLoggedIn,
       isIdentityVerified,
       carbonCoins: Number.isFinite(carbonCoins) ? carbonCoins : 0
     };
+  },
+
+  async getMe() {
+    if (typeof window === 'undefined') return null;
+    const token = localStorage.getItem('authToken');
+    if (!token) return null;
+    try {
+      const res = await fetch(`${BACKEND_URL}/auth/me`, { headers: getAuthHeaders() });
+      if (res.status === 401) {
+        api.logout();
+        return null;
+      }
+      if (res.ok) {
+        const data = await res.json();
+        const u = data.user;
+        localStorage.setItem('isLoggedIn', 'true');
+        localStorage.setItem('userName', u.name);
+        localStorage.setItem('userEmail', u.email);
+        localStorage.setItem('userRole', u.role || 'farmer');
+        localStorage.setItem('identityVerified', u.isIdentityVerified ? 'true' : 'false');
+        broadcastCoinUpdate(u.carbonCoins || 0);
+        return u;
+      }
+    } catch {
+      // Backend offline — fall back to cached local session
+    }
+    return api.getUser();
   },
 
   async signup({ name, email, phone, password }) {
@@ -75,8 +105,9 @@ export const api = {
       });
       const data = await res.json();
       if (res.ok) {
-        if (typeof window !== 'undefined' && data.token) {
-          localStorage.setItem('authToken', data.token);
+        if (typeof window !== 'undefined') {
+          if (data.token) localStorage.setItem('authToken', data.token);
+          localStorage.setItem('userRole', data.user?.role || 'farmer');
         }
         return data;
       }
@@ -87,12 +118,14 @@ export const api = {
         name,
         email: email.toLowerCase(),
         phone,
+        role: 'farmer',
         isIdentityVerified: false,
         carbonCoins: 0
       };
       if (typeof window !== 'undefined') {
         localStorage.setItem('userName', name);
         localStorage.setItem('userEmail', email);
+        localStorage.setItem('userRole', 'farmer');
       }
       return { message: 'Account created (Offline Preview)', user: mockUser, offlinePreview: true };
     }
@@ -112,6 +145,7 @@ export const api = {
           if (data.token) localStorage.setItem('authToken', data.token);
           localStorage.setItem('userName', data.user.name);
           localStorage.setItem('userEmail', data.user.email);
+          localStorage.setItem('userRole', data.user.role || 'farmer');
           localStorage.setItem('identityVerified', data.user.isIdentityVerified ? 'true' : 'false');
           broadcastCoinUpdate(data.user.carbonCoins || 0);
         }
@@ -127,21 +161,24 @@ export const api = {
 
     if (typeof window !== 'undefined') {
       const savedName = localStorage.getItem('userName') || 'Raghav Sharma';
-      const isDemo = emailOrPhone.includes('demo') || emailOrPhone.includes('raghav');
-      const name = isDemo ? 'Raghav Sharma' : savedName;
+      const isReviewer = emailOrPhone.includes('reviewer');
+      const isDemo = emailOrPhone.includes('demo') || emailOrPhone.includes('raghav') || isReviewer;
+      const role = isReviewer ? 'reviewer' : 'farmer';
+      const name = isReviewer ? 'MRV Reviewer' : isDemo ? 'Raghav Sharma' : savedName;
       const verified = isDemo;
-      const coins = isDemo ? 12.0 : 0;
+      const coins = isReviewer ? 0 : isDemo ? 12.0 : 0;
 
       localStorage.setItem('isLoggedIn', 'true');
       localStorage.setItem('userName', name);
       localStorage.setItem('userEmail', emailOrPhone);
+      localStorage.setItem('userRole', role);
       localStorage.setItem('identityVerified', verified ? 'true' : 'false');
       broadcastCoinUpdate(coins);
 
       return {
         success: true,
         offlinePreview: true,
-        user: { name, email: emailOrPhone, isIdentityVerified: verified, carbonCoins: coins }
+        user: { name, email: emailOrPhone, role, isIdentityVerified: verified, carbonCoins: coins }
       };
     }
 
@@ -227,7 +264,6 @@ export const api = {
       }
       return { ...data, offlinePreview: false };
     } catch {
-      // Honest offline preview: never fabricate AI Verified status
       const { calculateCarbonSequestration } = await import('./carbonEngine');
       const metrics = calculateCarbonSequestration(payload);
       return {
@@ -270,6 +306,7 @@ export const api = {
           bufferPoolPct: 15,
           bufferDeduction: Number((metrics.grossCentral * 0.8 * 0.15).toFixed(3)),
           netCreditableTco2eYr: metrics.co2OffsetTons,
+          provisionalCreditableTco2eYr: 0,
           eligibleCarbonCoins: 0
         },
         areaContext: {
@@ -353,6 +390,90 @@ export const api = {
     }
   },
 
+  async verifyRetirementReceipt(receiptCode) {
+    const res = await fetch(`${BACKEND_URL}/credits/retirements/${encodeURIComponent(receiptCode)}`);
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Receipt not found');
+    }
+    return data;
+  },
+
+  async getReviewQueue() {
+    const res = await fetch(`${BACKEND_URL}/review/queue`, { headers: getAuthHeaders() });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to load review queue');
+    }
+    return data.queue || [];
+  },
+
+  async submitReviewDecision(parcelId, { decision, notes = '' }) {
+    const res = await fetch(`${BACKEND_URL}/review/${encodeURIComponent(parcelId)}/decision`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ decision, notes })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to submit review decision');
+    }
+    return data;
+  },
+
+  async runReverify({ parcelId, simulatedNdviDrop } = {}) {
+    const res = await fetch(`${BACKEND_URL}/review/run-reverify`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({
+        ...(parcelId ? { parcelId } : {}),
+        ...(simulatedNdviDrop !== undefined ? { simulatedNdviDrop } : {})
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to run annual re-verification');
+    }
+    return data;
+  },
+
+  async getClusters() {
+    try {
+      const res = await fetch(`${BACKEND_URL}/clusters`, { headers: getAuthHeaders() });
+      if (!res.ok) return [];
+      const data = await res.json();
+      return data.clusters || [];
+    } catch {
+      return [];
+    }
+  },
+
+  async createCluster(payload) {
+    const res = await fetch(`${BACKEND_URL}/clusters`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to create FPO cluster');
+    }
+    return data;
+  },
+
+  async assignParcelsToCluster(clusterId, parcelIds) {
+    const res = await fetch(`${BACKEND_URL}/clusters/${encodeURIComponent(clusterId)}/assign`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ parcelIds })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Failed to assign parcels to FPO cluster');
+    }
+    return data;
+  },
+
   logout() {
     if (typeof window !== 'undefined') {
       localStorage.removeItem('isLoggedIn');
@@ -360,6 +481,7 @@ export const api = {
       localStorage.removeItem('identityVerified');
       localStorage.removeItem('userName');
       localStorage.removeItem('userEmail');
+      localStorage.removeItem('userRole');
       broadcastCoinUpdate(0);
     }
   }

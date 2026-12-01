@@ -1,0 +1,85 @@
+name: CarbonCoin MRV CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  ml-engine:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Install ml-engine dependencies
+        working-directory: ml-engine
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Run pytest
+        working-directory: ml-engine
+        run: pytest -v
+
+  backend-postgis:
+    runs-on: ubuntu-latest
+    services:
+      postgis:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: carboncoin
+          POSTGRES_PASSWORD: ci_test_password
+          POSTGRES_DB: carboncoin
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U carboncoin -d carboncoin"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+      - name: Apply PostGIS schema & seed
+        working-directory: backend
+        env:
+          PGPASSWORD: ci_test_password
+          DATABASE_URL: postgresql://carboncoin:ci_test_password@localhost:5432/carboncoin
+        run: |
+          sudo apt-get update && sudo apt-get install -y postgresql-client
+          psql "$DATABASE_URL" -f db/schema.sql
+          npm run seed
+      - name: Run unit & live PostGIS integration tests
+        working-directory: backend
+        env:
+          DATABASE_URL: postgresql://carboncoin:ci_test_password@localhost:5432/carboncoin
+          JWT_SECRET: ci_test_jwt_secret_minimum_32_characters
+          RUN_PG_TESTS: "1"
+        run: |
+          npm test
+          npm run test:integration
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Install & test frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm test
+          npm run build

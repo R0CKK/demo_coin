@@ -66,7 +66,9 @@ def test_growth_curve_follows_biological_cai_shape():
     assert old < peak
 
 
-def test_conservative_carbon_math_deducts_only_parcel_emissions_and_discounts():
+def test_conservative_carbon_math_deducts_only_parcel_emissions_and_discounts(monkeypatch):
+    from accounting import carbon_math
+    monkeypatch.setattr(carbon_math, "_load_optional_agb_bundle", lambda: None)
     ev = _make_evidence()
     declared = DeclaredParcelInfo(species="neem", treeCount=500, treeAgeYears=6, landAreaAcres=3.5, hasRicePaddy=True)
     res = compute_carbon_accounting(ev, declared, eligible=True)
@@ -440,3 +442,66 @@ def test_stac_fallback_caps_sentinel_scenes_for_bounded_latency(monkeypatch):
     s2_calls = [c for c in search_calls if c.get("collections") == ["sentinel-2-l2a"]]
     assert s2_calls
     assert s2_calls[0]["max_items"] <= 8
+
+
+def test_manual_review_preserves_provisional_tco2e_while_zeroing_eligible_coins():
+    ev = _make_evidence()
+    declared = DeclaredParcelInfo(species="neem", treeCount=500, treeAgeYears=6, landAreaAcres=3.5)
+
+    review_acc = compute_carbon_accounting(ev, declared, eligible=False, decision="MANUAL_REVIEW")
+    assert review_acc["eligibleCarbonCoins"] == 0.0
+    assert review_acc["provisionalCreditableTco2eYr"] > 0.0
+    assert review_acc["netCreditableTco2eYr"] == review_acc["provisionalCreditableTco2eYr"]
+
+    blocked_acc = compute_carbon_accounting(ev, declared, eligible=False, decision="BLOCKED")
+    assert blocked_acc["eligibleCarbonCoins"] == 0.0
+    assert blocked_acc["provisionalCreditableTco2eYr"] == 0.0
+    assert blocked_acc["netCreditableTco2eYr"] == 0.0
+
+
+def test_parcel_area_based_uncertainty_lookup(monkeypatch, tmp_path):
+    import joblib
+    from accounting import carbon_math
+
+    artifact = tmp_path / "agb_test.joblib"
+    joblib.dump(
+        {
+            "empirical_uncertainty_pct": 18.5,
+            "uncertainty_by_area_ha": {"0.5": 24.0, "1.5": 19.0, "5.0": 16.5, "25.0": 15.0},
+        },
+        artifact,
+    )
+    monkeypatch.setattr(carbon_math, "_LOADED_AGB_BUNDLE", None)
+    monkeypatch.setattr(carbon_math.settings, "agb_model_path", str(artifact))
+
+    assert carbon_math.resolve_uncertainty_pct(parcel_area_ha=0.5) == 24.0
+    assert carbon_math.resolve_uncertainty_pct(parcel_area_ha=5.0) == 16.5
+    monkeypatch.setattr(carbon_math, "_LOADED_AGB_BUNDLE", None)
+
+
+def test_phase4_contiguous_clustering_u90_and_loro_cv(tmp_path):
+    ds = generate_synthetic_benchmark_dataset(n_samples=360)
+    model_file = tmp_path / "agb_head_v1.joblib"
+    metrics = evaluate_spatial_cv_benchmark(ds, output_model_path=str(model_file))
+    assert model_file.exists()
+    # All 3 models must report RMSE, MAE, Bias, and R2
+    for key in ("baseline_rf", "alphaearth_hgb", "alphaearth_ridge"):
+        assert set(metrics["models"][key].keys()) >= {"rmse", "mae", "bias", "r2"}
+    assert metrics["winning_model"] in ("alphaearth_hgb", "alphaearth_ridge")
+    # Leave-One-Region-Out cross-biome CV must be reported
+    assert len(metrics["leave_one_region_out"]) >= 2
+    # U90 must use 1.28 * 1-sigma relative RMSE (clamped to [15, 40])
+    for size_key, row in metrics["by_parcel_size_ha"].items():
+        assert row["u90_discount_pct"] >= row["rel_rmse_1sigma_pct"] or row["u90_discount_pct"] == 40.0
+        assert "n_clusters" in row
+
+
+def test_uncertainty_lookup_endpoint():
+    with TestClient(app) as client:
+        resp = client.post("/api/v1/uncertainty-lookup", json={"areaHa": 25.0})
+    assert resp.status_code == 200
+    body = resp.json()
+    assert 15.0 <= body["uncertaintyDiscountPct"] <= 40.0
+    assert set(body["curve"].keys()) == {"0.5", "1.5", "5.0", "25.0"}
+
+

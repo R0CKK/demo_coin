@@ -1,5 +1,6 @@
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date
+from datetime import date, datetime, timezone
+import json
 import math
 import time
 import httpx
@@ -9,6 +10,50 @@ from config import settings
 
 _CLIMATE_TRACE_CACHE: dict[str, tuple[float, list[dict]]] = {}
 _CACHE_TTL_SECONDS = 6 * 3600
+
+
+def _read_pg_emitter_cache(cache_key: str) -> list[dict] | None:
+    if not settings.database_url:
+        return None
+    try:
+        import psycopg
+        with psycopg.connect(settings.database_url, connect_timeout=2) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT payload_json, fetched_at FROM emitter_cache WHERE cache_key = %s",
+                    (cache_key,),
+                )
+                row = cur.fetchone()
+                if not row:
+                    return None
+                payload_json, fetched_at = row
+                age_sec = (datetime.now(timezone.utc) - fetched_at).total_seconds()
+                if age_sec < _CACHE_TTL_SECONDS:
+                    return payload_json if isinstance(payload_json, list) else json.loads(payload_json)
+    except Exception:
+        return None
+    return None
+
+
+def _write_pg_emitter_cache(cache_key: str, sources: list[dict]) -> None:
+    if not settings.database_url or not sources:
+        return
+    try:
+        import psycopg
+        with psycopg.connect(settings.database_url, connect_timeout=2) as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO emitter_cache (cache_key, payload_json, fetched_at)
+                    VALUES (%s, %s::jsonb, NOW())
+                    ON CONFLICT (cache_key) DO UPDATE
+                    SET payload_json = EXCLUDED.payload_json, fetched_at = NOW()
+                    """,
+                    (cache_key, json.dumps(sources)),
+                )
+            conn.commit()
+    except Exception:
+        pass
 
 
 def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
@@ -73,11 +118,16 @@ def compute_osm_industrial_overlap_pct(parcel_geom, overpass_elements: list[dict
 
 
 def _fetch_india_climate_trace_sources() -> list[dict]:
-    """Fetch and cache Climate TRACE v7 India industrial/power sources for current year (with prior-year fallback)."""
+    """Fetch and cache Climate TRACE v7 India sources (in-memory + optional Postgres emitter_cache)."""
     now = time.time()
     cached = _CLIMATE_TRACE_CACHE.get("IND")
     if cached and (now - cached[0]) < _CACHE_TTL_SECONDS:
         return cached[1]
+
+    pg_cached = _read_pg_emitter_cache("climate_trace_IND")
+    if pg_cached:
+        _CLIMATE_TRACE_CACHE["IND"] = (now, pg_cached)
+        return pg_cached
 
     url = f"{settings.climate_trace_base_url}/sources"
     current_year = date.today().year
@@ -105,6 +155,7 @@ def _fetch_india_climate_trace_sources() -> list[dict]:
         return cached[1] if cached else []
 
     _CLIMATE_TRACE_CACHE["IND"] = (now, sources)
+    _write_pg_emitter_cache("climate_trace_IND", sources)
     return sources
 
 

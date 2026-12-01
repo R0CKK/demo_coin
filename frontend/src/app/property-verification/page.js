@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import dynamic from 'next/dynamic';
 import Navbar from '../../components/Navbar';
 import Footer from '../../components/Footer';
@@ -22,6 +22,14 @@ const LandMap = dynamic(() => import('../../components/LandMap'), {
 
 const SAMPLE_PATTA_SVG = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='350' height='220' viewBox='0 0 350 220'><rect width='350' height='220' rx='8' fill='%23fffde7' stroke='%23fbc02d' stroke-width='2'/><rect width='350' height='35' fill='%23fbc02d'/><text x='15' y='24' fill='%23333' font-family='sans-serif' font-weight='bold' font-size='14'>REVENUE DEPT - 7/12 LAND RECORD EXTRACT</text><text x='20' y='65' font-family='monospace' font-size='12' fill='%23444'>District: Nagpur | Taluka: Katol</text><text x='20' y='90' font-family='monospace' font-size='12' fill='%23444'>Survey / Gat No: 712/44A</text><text x='20' y='115' font-family='monospace' font-size='12' fill='%23444'>Land Area: 3.50 Acres</text><text x='20' y='140' font-family='monospace' font-size='12' fill='%23444'>Land Use: Agricultural &amp; Agroforestry</text><rect x='20' y='160' width='160' height='40' fill='%23e8f5e9' rx='4'/><text x='30' y='185' font-family='sans-serif' font-weight='bold' font-size='12' fill='%232e7d32'>TITLE VERIFIED</text></svg>";
 const SAMPLE_CANOPY_SVG = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='350' height='220' viewBox='0 0 350 220'><rect width='350' height='220' rx='8' fill='%23e8f5e9'/><circle cx='80' cy='110' r='50' fill='%232e7d32' opacity='0.7'/><circle cx='150' cy='90' r='60' fill='%23388e3c' opacity='0.8'/><circle cx='220' cy='120' r='55' fill='%234caf50' opacity='0.75'/><circle cx='290' cy='100' r='45' fill='%231b5e20' opacity='0.85'/><text x='20' y='200' font-family='sans-serif' font-weight='bold' font-size='13' fill='%231b5e20'>SENTINEL-2 CANOPY COVERAGE</text></svg>";
+
+const SCAN_STAGES = [
+  '1. Fetching ESA WorldCover 10 m canopy & cropland strata',
+  '2. Sampling 12-month Sentinel-2 NDVI / NDRE seasonality',
+  '3. Checking ETH 10 m Canopy Height & 5-year Hansen Forest Loss',
+  '4. Querying Climate TRACE v7 & OpenStreetMap regional context',
+  '5. Computing U90% uncertainty & 15% buffer pool credit balance'
+];
 
 const LAND_COVER_SEGMENTS = [
   { key: 'treeCoverPct', label: 'Tree Cover', color: '#1b5e20' },
@@ -54,14 +62,27 @@ const PropertyVerificationPage = () => {
 
   const [pattaDoc, setPattaDoc] = useState(null);
   const [canopyPhoto, setCanopyPhoto] = useState(null);
-  const [coordinates, setCoordinates] = useState('21.2721° N, 78.5869° E');
-  const [coordPoints, setCoordPoints] = useState({ lat: 21.2721, lng: 78.5869 });
-  const [parcelGeometry, setParcelGeometry] = useState(() => buildClosedParcelGeoJson(21.2721, 78.5869, 3.5));
+  const [coordinates, setCoordinates] = useState('21.3413° N, 78.5169° E');
+  const [coordPoints, setCoordPoints] = useState({ lat: 21.3413, lng: 78.5169 });
+  const [parcelGeometry, setParcelGeometry] = useState(() => buildClosedParcelGeoJson(21.3413, 78.5169, 3.5));
 
   const [isScanning, setIsScanning] = useState(false);
+  const [scanStage, setScanStage] = useState(0);
   const [scanResults, setScanResults] = useState(null);
   const [mintResult, setMintResult] = useState(null);
   const [isMinting, setIsMinting] = useState(false);
+
+  useEffect(() => {
+    if (!isScanning) {
+      setScanStage(0);
+      return;
+    }
+    setScanStage(0);
+    const interval = setInterval(() => {
+      setScanStage((prev) => (prev < SCAN_STAGES.length - 1 ? prev + 1 : prev));
+    }, 1500);
+    return () => clearInterval(interval);
+  }, [isScanning]);
 
   const goToStep = (next) => {
     setCurrentStep(next);
@@ -84,9 +105,9 @@ const PropertyVerificationPage = () => {
     });
     setPattaDoc(SAMPLE_PATTA_SVG);
     setCanopyPhoto(SAMPLE_CANOPY_SVG);
-    setCoordinates('21.2721° N, 78.5869° E');
-    setCoordPoints({ lat: 21.2721, lng: 78.5869 });
-    setParcelGeometry(buildClosedParcelGeoJson(21.2721, 78.5869, 3.5));
+    setCoordinates('21.3413° N, 78.5169° E');
+    setCoordPoints({ lat: 21.3413, lng: 78.5169 });
+    setParcelGeometry(buildClosedParcelGeoJson(21.3413, 78.5169, 3.5));
     showToast('Katol Nagpur orchard sample parcel autofilled.', 'info');
   };
 
@@ -137,7 +158,8 @@ const PropertyVerificationPage = () => {
   };
 
   const handleMintAndFinish = async () => {
-    if (!scanResults || scanResults.decision !== 'APPROVED' || scanResults.offlinePreview) {
+    const canSubmit = scanResults && (scanResults.decision === 'APPROVED' || scanResults.decision === 'MANUAL_REVIEW') && !scanResults.offlinePreview;
+    if (!canSubmit) {
       return;
     }
     setIsMinting(true);
@@ -147,10 +169,14 @@ const PropertyVerificationPage = () => {
         geometry: parcelGeometry
       });
       setMintResult(res);
-      showToast(`Minted ${res.carbonAccounting?.eligibleCarbonCoins} CarbonCoins (${res.batch?.serial_id})!`, 'success');
+      if (res.decision === 'APPROVED') {
+        showToast(`Minted ${res.carbonAccounting?.eligibleCarbonCoins} CarbonCoins (${res.batch?.serial_id})!`, 'success');
+      } else {
+        showToast('Parcel submitted to MRV Reviewer Queue for approval.', 'info');
+      }
       setTimeout(() => router.push('/dashboard'), 1600);
     } catch (err) {
-      showToast(err.message || 'Minting failed', 'error');
+      showToast(err.message || 'Verification submission failed', 'error');
     } finally {
       setIsMinting(false);
     }
@@ -458,10 +484,25 @@ const PropertyVerificationPage = () => {
                     <div role="status" aria-live="polite" style={{ textAlign: 'center', margin: '1.5rem 0' }}>
                       {isScanning && (
                         <div>
-                          <p><strong>Fetching satellite telemetry &amp; computing conservative carbon balance...</strong></p>
+                          <p><strong>Running GEE + Planetary Computer Satellite Evidence Pipeline...</strong></p>
                           <div className="progress-bar-container">
-                            <div className="progress-bar-fill" style={{ width: '75%' }} />
+                            <div
+                              className="progress-bar-fill"
+                              style={{ width: `${Math.min(95, (scanStage + 1) * 19)}%` }}
+                            />
                           </div>
+                          <ul className="scan-stage-list" aria-label="Satellite verification progress stages">
+                            {SCAN_STAGES.map((stageLabel, idx) => {
+                              const stateClass = idx < scanStage ? 'done' : idx === scanStage ? 'active' : '';
+                              const icon = idx < scanStage ? '[DONE]' : idx === scanStage ? '[RUN ]' : '[WAIT]';
+                              return (
+                                <li key={stageLabel} className={`scan-stage-item ${stateClass}`}>
+                                  <span style={{ fontFamily: 'monospace', fontSize: '0.78rem' }}>{icon}</span>
+                                  <span>{stageLabel}</span>
+                                </li>
+                              );
+                            })}
+                          </ul>
                         </div>
                       )}
 
@@ -579,10 +620,12 @@ const PropertyVerificationPage = () => {
                             type="button"
                             onClick={() => goToStep(4)}
                             className="action-button primary"
-                            disabled={scanResults.decision !== 'APPROVED' || scanResults.offlinePreview}
-                            title={scanResults.decision !== 'APPROVED' ? 'Only APPROVED live satellite parcels can mint credits.' : ''}
+                            disabled={!['APPROVED', 'MANUAL_REVIEW'].includes(scanResults.decision) || scanResults.offlinePreview}
+                            title={scanResults.decision === 'BLOCKED' ? 'Blocked parcels cannot mint credits.' : ''}
                           >
-                            Proceed to Mint CarbonCoins
+                            {scanResults.decision === 'MANUAL_REVIEW'
+                              ? 'Submit for Reviewer Approval'
+                              : 'Proceed to Mint CarbonCoins'}
                           </button>
                         </div>
                       </div>
@@ -595,26 +638,40 @@ const PropertyVerificationPage = () => {
                 <StepTransition stepKey={4}>
                   <div className="wizard-card" style={{ textAlign: 'center', padding: '3rem 2rem' }}>
                     <h2 ref={stepHeadingRef} tabIndex={-1} style={{ color: 'var(--primary-green)', fontSize: '2rem', marginBottom: '0.8rem' }}>
-                      Mint Serialized CarbonCoins (1 Coin = 1 tCO2e)
+                      {scanResults?.decision === 'MANUAL_REVIEW'
+                        ? 'Submit Parcel to MRV Reviewer Queue'
+                        : 'Mint Serialized CarbonCoins (1 Coin = 1 tCO2e)'}
                     </h2>
                     <p style={{ maxWidth: '650px', margin: '0 auto 2rem', color: '#000000', fontSize: '1.05rem', lineHeight: 1.6 }}>
-                      Parcel at <strong>{coordinates}</strong> ({formData.species}, {scanResults?.parcelAreaHa} ha verified) passed all satellite eligibility gates.
+                      {scanResults?.decision === 'MANUAL_REVIEW'
+                        ? `Parcel at ${coordinates} (${formData.species}, ${scanResults?.parcelAreaHa} ha) is flagged for manual reviewer sign-off before minting.`
+                        : `Parcel at ${coordinates} (${formData.species}, ${scanResults?.parcelAreaHa} ha verified) passed all satellite eligibility gates.`}
                     </p>
 
                     <div className="mint-highlight-box">
-                      <div style={{ fontSize: '1.05rem', color: '#000000', fontWeight: 600 }}>Net Creditable Issuance:</div>
+                      <div style={{ fontSize: '1.05rem', color: '#000000', fontWeight: 600 }}>
+                        {scanResults?.decision === 'MANUAL_REVIEW' ? 'Provisional Issuance (Pending Review):' : 'Net Creditable Issuance:'}
+                      </div>
                       <div style={{ fontSize: '3.2rem', fontWeight: 'bold', color: 'var(--primary-green)', margin: '0.5rem 0' }}>
-                        {scanResults?.carbonAccounting?.eligibleCarbonCoins ?? 0} CarbonCoins
+                        {scanResults?.decision === 'MANUAL_REVIEW'
+                          ? (scanResults?.carbonAccounting?.provisionalCreditableTco2eYr ?? 0)
+                          : (scanResults?.carbonAccounting?.eligibleCarbonCoins ?? 0)} CarbonCoins
                       </div>
                       <div style={{ color: '#000000', fontWeight: 500 }}>
                         Estimated Market Value (@ ₹1,550/tCO2e):{' '}
-                        <strong>₹{Math.round((scanResults?.carbonAccounting?.eligibleCarbonCoins ?? 0) * 1550).toLocaleString()}</strong>
+                        <strong>
+                          ₹{Math.round(((scanResults?.decision === 'MANUAL_REVIEW'
+                            ? scanResults?.carbonAccounting?.provisionalCreditableTco2eYr
+                            : scanResults?.carbonAccounting?.eligibleCarbonCoins) ?? 0) * 1550).toLocaleString()}
+                        </strong>
                       </div>
                     </div>
 
                     {mintResult && (
                       <div className="success-message" style={{ margin: '1.5rem auto', maxWidth: '520px' }}>
-                        Issued Batch Serial: <code>{mintResult.batch?.serial_id}</code>. Redirecting to dashboard...
+                        {mintResult.batch?.serial_id
+                          ? <>Issued Batch Serial: <code>{mintResult.batch.serial_id}</code>. Redirecting to dashboard...</>
+                          : <>Queued for MRV Reviewer approval (<code>{mintResult.parcelStatus}</code>). Redirecting to dashboard...</>}
                       </div>
                     )}
 
@@ -624,10 +681,14 @@ const PropertyVerificationPage = () => {
                         type="button"
                         onClick={handleMintAndFinish}
                         className="submit-button"
-                        disabled={isMinting || Boolean(mintResult) || scanResults?.decision !== 'APPROVED' || scanResults?.offlinePreview}
+                        disabled={isMinting || Boolean(mintResult) || !['APPROVED', 'MANUAL_REVIEW'].includes(scanResults?.decision) || scanResults?.offlinePreview}
                         style={{ maxWidth: '380px', fontSize: '1.15rem', padding: '1rem' }}
                       >
-                        {isMinting ? 'Recording on PostGIS Ledger...' : 'Mint Serialized Credits'}
+                        {isMinting
+                          ? 'Recording on PostGIS Ledger...'
+                          : scanResults?.decision === 'MANUAL_REVIEW'
+                            ? 'Submit to Reviewer Queue'
+                            : 'Mint Serialized Credits'}
                       </button>
                     </div>
                   </div>

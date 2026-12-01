@@ -14,9 +14,8 @@ def _load_optional_agb_bundle() -> dict | None:
     global _LOADED_AGB_BUNDLE
     if _LOADED_AGB_BUNDLE is not None:
         return _LOADED_AGB_BUNDLE
-    if not settings.agb_model_path:
-        return None
-    model_file = Path(settings.agb_model_path)
+    candidate = settings.agb_model_path or str(Path(__file__).resolve().parent.parent / "artifacts" / "agb_head_v1.joblib")
+    model_file = Path(candidate)
     if not model_file.exists():
         return None
     import joblib
@@ -24,16 +23,27 @@ def _load_optional_agb_bundle() -> dict | None:
     return _LOADED_AGB_BUNDLE
 
 
-def resolve_uncertainty_pct(base_pct: float | None = None) -> float:
-    """Use empirical Phase 4 model RMSE % when a trained AGB artifact is loaded, else Tier-1 default."""
+def resolve_uncertainty_pct(base_pct: float | None = None, parcel_area_ha: float | None = None) -> float:
+    """Use parcel-area OOF RMSE % from Phase 4 AGB artifact when available, else Tier-1 default."""
     default_pct = settings.uncertainty_pct if base_pct is None else base_pct
     bundle = _load_optional_agb_bundle()
-    if bundle and "empirical_uncertainty_pct" in bundle:
-        return round(max(15.0, min(40.0, float(bundle["empirical_uncertainty_pct"]))), 2)
+    if bundle:
+        by_area = bundle.get("uncertainty_by_area_ha")
+        if isinstance(by_area, dict) and by_area and parcel_area_ha is not None:
+            area = float(parcel_area_ha)
+            nearest_key = min(by_area.keys(), key=lambda k: abs(float(k) - area))
+            return round(max(15.0, min(40.0, float(by_area[nearest_key]))), 2)
+        if "empirical_uncertainty_pct" in bundle:
+            return round(max(15.0, min(40.0, float(bundle["empirical_uncertainty_pct"]))), 2)
     return round(float(default_pct), 2)
 
 
-def compute_carbon_accounting(evidence: dict, declared, eligible: bool) -> dict:
+def compute_carbon_accounting(
+    evidence: dict,
+    declared,
+    eligible: bool,
+    decision: str | None = None,
+) -> dict:
     """Compute conservative net creditable tCO2e/yr (1 CarbonCoin = 1 tCO2e)."""
     area_ha = float(evidence["parcel_area_ha"])
     lc = evidence["land_cover"]
@@ -59,14 +69,18 @@ def compute_carbon_accounting(evidence: dict, declared, eligible: bool) -> dict:
     clearing_loss = round((cleared_ha * CLEARING_LOSS_TCO2E_HA) / 5.0, 3)
     total_parcel_emissions = round(rice_ch4 + pond_ch4 + clearing_loss, 3)
 
-    uncertainty_pct = resolve_uncertainty_pct()
+    uncertainty_pct = resolve_uncertainty_pct(parcel_area_ha=area_ha)
     buffer_pct = float(settings.buffer_pool_pct)
 
     net_central = max(0.0, gross_removals - total_parcel_emissions)
     uncertainty_deduction = round(net_central * (uncertainty_pct / 100.0), 3)
     after_uncertainty = max(0.0, net_central - uncertainty_deduction)
     buffer_deduction = round(after_uncertainty * (buffer_pct / 100.0), 3)
-    net_creditable = round(max(0.0, after_uncertainty - buffer_deduction), 3) if eligible else 0.0
+    conservative_net = round(max(0.0, after_uncertainty - buffer_deduction), 3)
+
+    effective_decision = decision or ("APPROVED" if eligible else "BLOCKED")
+    provisional = conservative_net if effective_decision in ("APPROVED", "MANUAL_REVIEW") else 0.0
+    eligible_coins = conservative_net if effective_decision == "APPROVED" else 0.0
 
     return {
         "unit": "tCO2e/yr",
@@ -82,6 +96,7 @@ def compute_carbon_accounting(evidence: dict, declared, eligible: bool) -> dict:
         "uncertaintyDeduction": uncertainty_deduction,
         "bufferPoolPct": buffer_pct,
         "bufferDeduction": buffer_deduction,
-        "netCreditableTco2eYr": net_creditable,
-        "eligibleCarbonCoins": net_creditable,
+        "netCreditableTco2eYr": provisional,
+        "provisionalCreditableTco2eYr": provisional,
+        "eligibleCarbonCoins": eligible_coins,
     }

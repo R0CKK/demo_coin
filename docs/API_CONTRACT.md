@@ -78,7 +78,8 @@ Version: `evidence-v1.0`
     "uncertaintyDeduction": 1.88,
     "bufferPoolPct": 15.0,
     "bufferDeduction": 1.13,
-    "netCreditableTco2eYr": 0.0,
+    "netCreditableTco2eYr": 6.37,
+    "provisionalCreditableTco2eYr": 6.37,
     "eligibleCarbonCoins": 0.0
   },
   "areaContext": {

@@ -4,11 +4,20 @@ from datetime import date
 import ee
 from fastapi import FastAPI, HTTPException
 from config import settings
-from schemas import AnalyzeParcelRequest, AnalyzeParcelResponse
+from schemas import (
+    AnalyzeParcelRequest,
+    AnalyzeParcelResponse,
+    UncertaintyLookupRequest,
+    UncertaintyLookupResponse,
+)
 from ingestion.gee_evidence import extract_gee_evidence
 from ingestion.stac_fallback import extract_stac_evidence, geodesic_area_ha
 from ingestion.emitter_context import fetch_area_context
-from accounting.carbon_math import compute_carbon_accounting
+from accounting.carbon_math import (
+    _load_optional_agb_bundle,
+    compute_carbon_accounting,
+    resolve_uncertainty_pct,
+)
 from accounting.gates import evaluate_eligibility
 
 
@@ -46,6 +55,22 @@ def health():
         "gee_ready": getattr(app.state, "gee_ready", False),
         "default_provider": settings.default_provider,
     }
+
+
+@app.post("/api/v1/uncertainty-lookup", response_model=UncertaintyLookupResponse)
+def uncertainty_lookup(req: UncertaintyLookupRequest):
+    bundle = _load_optional_agb_bundle()
+    curve = (
+        {str(k): round(float(v), 2) for k, v in bundle["uncertainty_by_area_ha"].items()}
+        if bundle and isinstance(bundle.get("uncertainty_by_area_ha"), dict)
+        else {"0.5": 20.0, "1.5": 20.0, "5.0": 20.0, "25.0": 20.0}
+    )
+    return UncertaintyLookupResponse(
+        areaHa=round(float(req.areaHa), 4),
+        uncertaintyDiscountPct=resolve_uncertainty_pct(parcel_area_ha=req.areaHa),
+        curve=curve,
+        source=bundle.get("source", "Tier-1 default") if bundle else "Tier-1 default",
+    )
 
 
 def _extract_satellite(geom: dict, use_gee: bool, allow_stac_fallback: bool) -> tuple[dict, str]:
@@ -143,6 +168,7 @@ def analyze_parcel(req: AnalyzeParcelRequest):
         evidence=evidence,
         declared=req.declared,
         eligible=gate_result["eligible"],
+        decision=gate_result["decision"],
     )
 
     sources = list(evidence["data_sources"])

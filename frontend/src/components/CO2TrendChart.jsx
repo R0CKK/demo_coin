@@ -11,11 +11,14 @@ export default function CO2TrendChart({ currentTons = 12.0 }) {
 
   // Monthly factors showing tree maturation over the annual cycle
   const monthlyFactors = [0.42, 0.48, 0.55, 0.61, 0.68, 0.74, 0.81, 0.86, 0.91, 0.94, 0.97, 1.0];
-  const chartData = months.map((m, idx) => ({
-    month: m,
-    tons: Number((baseTons * monthlyFactors[idx]).toFixed(1)),
-    coins: Math.round(baseTons * monthlyFactors[idx] * 10)
-  }));
+  const chartData = months.map((m, idx) => {
+    const tons = Number((baseTons * monthlyFactors[idx]).toFixed(2));
+    return {
+      month: m,
+      tons,
+      coins: tons
+    };
+  });
 
   const maxVal = Math.max(...chartData.map((d) => d.tons)) * 1.25 || 15;
   const width = 640;

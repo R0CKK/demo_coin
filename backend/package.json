@@ -6,7 +6,8 @@
   "scripts": {
     "start": "node server.js",
     "seed": "node db/seed.js",
-    "test": "node --test tests/*.test.js",
+    "test": "node --test tests/api.test.js",
+    "test:integration": "node --test tests/postgis.integration.test.js",
     "dev": "node server.js"
   },
   "keywords": [],

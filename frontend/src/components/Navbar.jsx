@@ -2,21 +2,25 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { api } from '../lib/api';
 import AnimatedCounter from './AnimatedCounter';
 import { showToast } from './Toast';
 
 const Navbar = () => {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [userRole, setUserRole] = useState('farmer');
   const [carbonCoins, setCarbonCoins] = useState(0);
   const router = useRouter();
+  const pathname = usePathname();
 
   const syncState = () => {
     if (typeof window === 'undefined') return;
     const loggedIn = localStorage.getItem('isLoggedIn') === 'true';
+    const role = localStorage.getItem('userRole') || 'farmer';
     const parsedCoins = parseFloat(localStorage.getItem('carbonCoins') || '0');
     setIsLoggedIn(loggedIn);
+    setUserRole(role);
     setCarbonCoins(Number.isFinite(parsedCoins) ? parsedCoins : 0);
   };
 
@@ -46,6 +50,7 @@ const Navbar = () => {
   const handleLogout = () => {
     api.logout();
     setIsLoggedIn(false);
+    setUserRole('farmer');
     setCarbonCoins(0);
     showToast('Logged out of CarbonCoin.', 'info');
     router.push('/login');
@@ -73,6 +78,13 @@ const Navbar = () => {
         <div className="nav-menu" />
 
         <div className="nav-buttons">
+          <Link
+            href="/methodology"
+            aria-current={pathname === '/methodology' ? 'page' : undefined}
+            className={`nav-button nav-tab-link ${pathname === '/methodology' ? 'nav-tab-active' : ''}`}
+          >
+            Model &amp; Math
+          </Link>
           {isLoggedIn ? (
             <>
               <div className="nav-button coins-btn" title="Your Carbon Coins Balance (1 Coin = 1 tCO2e)">
@@ -81,6 +93,11 @@ const Navbar = () => {
                   <AnimatedCounter target={carbonCoins} decimals={2} suffix=" tCO2e" duration={600} />
                 </span>
               </div>
+              {(userRole === 'reviewer' || userRole === 'admin') && (
+                <Link href="/review" className="nav-button verify-btn">
+                  Review Queue
+                </Link>
+              )}
               <Link href="/property-verification" className="nav-button verify-btn">
                 + Verify Asset
               </Link>
@@ -93,8 +110,13 @@ const Navbar = () => {
             </>
           ) : (
             <>
-              <Link href="/" className="nav-button home-btn">Home</Link>
-              <Link href="/#about" className="nav-button about-btn">About Us</Link>
+              <Link
+                href="/"
+                aria-current={pathname === '/' ? 'page' : undefined}
+                className={`nav-button home-btn ${pathname === '/' ? 'nav-tab-active' : ''}`}
+              >
+                Home
+              </Link>
               <Link href="/signup" className="nav-button signup-btn">Sign Up</Link>
               <Link href="/login" className="nav-button login-btn">Login</Link>
             </>

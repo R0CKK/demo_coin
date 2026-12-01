@@ -76,6 +76,7 @@ class CarbonAccounting(BaseModel):
     bufferPoolPct: float
     bufferDeduction: float
     netCreditableTco2eYr: float
+    provisionalCreditableTco2eYr: float = 0.0
     eligibleCarbonCoins: float
 
 
@@ -93,6 +94,17 @@ class AreaContext(BaseModel):
     nearbyEmitters: list[NearbyEmitter]
     viirsThermalAnomalies12m: int
     osmIndustrialOverlapPct: float
+
+
+class UncertaintyLookupRequest(BaseModel):
+    areaHa: float = Field(gt=0)
+
+
+class UncertaintyLookupResponse(BaseModel):
+    areaHa: float
+    uncertaintyDiscountPct: float
+    curve: dict[str, float]
+    source: str
 
 
 class AnalyzeParcelResponse(BaseModel):

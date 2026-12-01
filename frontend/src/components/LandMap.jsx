@@ -3,14 +3,19 @@
 import { useEffect, useRef, useState } from 'react';
 import 'leaflet/dist/leaflet.css';
 import { filterLocalLocations, searchOnlineLocations } from '../lib/locationSearch';
-import { buildParcelCornersLatLng, latLngRingToClosedGeoJson } from '../lib/geojsonHelper';
+import {
+  buildParcelCornersLatLng,
+  geoJsonToLatLngRing,
+  getParcelStatusStyle,
+  latLngRingToClosedGeoJson
+} from '../lib/geojsonHelper';
 
 // 4 Nagpur MRV Demo Presets + Indian Agroforestry Hubs
 export const PRESET_LOCATIONS = [
   {
     name: 'Katol Orchard, Nagpur (Valid Agroforestry)',
-    lat: 21.2721,
-    lng: 78.5869,
+    lat: 21.3413,
+    lng: 78.5169,
     state: 'Maharashtra',
     district: 'Nagpur',
     demoSpecies: 'neem',
@@ -42,8 +47,8 @@ export const PRESET_LOCATIONS = [
   },
   {
     name: 'Nagpur Seasonal Cropland (Mismatch Demo)',
-    lat: 21.0950,
-    lng: 78.9850,
+    lat: 21.0376,
+    lng: 78.8510,
     state: 'Maharashtra',
     district: 'Nagpur',
     demoSpecies: 'neem',
@@ -56,9 +61,10 @@ export const PRESET_LOCATIONS = [
 ];
 
 export default function LandMap({
-  initialLat = 21.2721,
-  initialLng = 78.5869,
+  initialLat = 21.3413,
+  initialLng = 78.5169,
   landAreaAcres = 3.5,
+  parcels = null,
   onLocationSelect,
   readOnly = false,
   showScanEffect = false
@@ -67,6 +73,7 @@ export default function LandMap({
   const mapInstanceRef = useRef(null);
   const markerRef = useRef(null);
   const polygonRef = useRef(null);
+  const portfolioLayersRef = useRef([]);
   const vertexMarkersRef = useRef([]);
   const LRef = useRef(null);
 
@@ -157,7 +164,7 @@ export default function LandMap({
           const avgLat = updatedRing.reduce((s, p) => s + p[0], 0) / updatedRing.length;
           const avgLng = updatedRing.reduce((s, p) => s + p[1], 0) / updatedRing.length;
           if (markerRef.current) markerRef.current.setLatLng([avgLat, avgLng]);
-          emitSelection(avgLat, avgLng, updatedRing);
+          emitSelection(avgLat, avgLng, updatedRing, { origin: 'user-vertex' });
         });
         vm.bindTooltip(`Vertex ${idx + 1} (drag to adjust boundary)`, { direction: 'top' });
         return vm;
@@ -242,21 +249,52 @@ export default function LandMap({
       }).addTo(map);
       markerRef.current = marker;
 
-      const initialRing = updateParcelBoundary(L, map, initialLat, initialLng, landAreaAcres);
-      emitSelection(initialLat, initialLng, initialRing);
+      if (readOnly && Array.isArray(parcels) && parcels.length > 0) {
+        marker.remove();
+        const boundsPts = [];
+        for (const parcel of parcels) {
+          const ring = geoJsonToLatLngRing(parcel.geometry);
+          const fallbackRing = ring.length >= 3
+            ? ring
+            : buildParcelCornersLatLng(initialLat, initialLng, parcel.landArea || landAreaAcres);
+          const style = getParcelStatusStyle(parcel.status);
+          const layer = L.polygon(fallbackRing, {
+            color: style.color,
+            weight: 3,
+            fillColor: style.fillColor,
+            fillOpacity: 0.42
+          }).addTo(map);
+          layer.bindPopup(`
+            <div style="font-family: sans-serif; font-size: 13px; line-height: 1.5;">
+              <strong style="color:${style.color};">${style.label} (${parcel.status})</strong><br/>
+              Serial: <code>${parcel.serialId || parcel.surveyNumber || 'Pending'}</code><br/>
+              Species: <strong>${parcel.species}</strong> • Net: <strong>${parcel.co2OffsetTons || 0} tCO₂e/yr</strong><br/>
+              NDVI: <strong>${parcel.ndviScore ?? 'N/A'}</strong>
+            </div>
+          `);
+          portfolioLayersRef.current.push(layer);
+          boundsPts.push(...fallbackRing);
+        }
+        if (boundsPts.length > 0) {
+          map.fitBounds(boundsPts, { padding: [30, 30], maxZoom: 15 });
+        }
+      } else {
+        const initialRing = updateParcelBoundary(L, map, initialLat, initialLng, landAreaAcres);
+        emitSelection(initialLat, initialLng, initialRing, { origin: 'init' });
+      }
 
       if (!readOnly) {
         marker.on('dragend', () => {
           const pos = marker.getLatLng();
           const ring = updateParcelBoundary(L, map, pos.lat, pos.lng, landAreaAcres);
-          emitSelection(pos.lat, pos.lng, ring);
+          emitSelection(pos.lat, pos.lng, ring, { origin: 'user-drag' });
         });
 
         map.on('click', (e) => {
           const { lat, lng } = e.latlng;
           marker.setLatLng([lat, lng]);
           const ring = updateParcelBoundary(L, map, lat, lng, landAreaAcres);
-          emitSelection(lat, lng, ring);
+          emitSelection(lat, lng, ring, { origin: 'user-click' });
         });
       }
     }
@@ -280,17 +318,21 @@ export default function LandMap({
   }, []);
 
   useEffect(() => {
-    if (mapInstanceRef.current && LRef.current) {
-      const ring = updateParcelBoundary(
-        LRef.current,
-        mapInstanceRef.current,
-        currentCoords.lat,
-        currentCoords.lng,
-        landAreaAcres
-      );
-      emitSelection(currentCoords.lat, currentCoords.lng, ring);
+    if (mapInstanceRef.current && LRef.current && !(readOnly && Array.isArray(parcels) && parcels.length > 0)) {
+      const movedExternally =
+        Math.abs(initialLat - currentCoords.lat) > 0.001 ||
+        Math.abs(initialLng - currentCoords.lng) > 0.001;
+      const targetLat = movedExternally ? initialLat : currentCoords.lat;
+      const targetLng = movedExternally ? initialLng : currentCoords.lng;
+
+      if (movedExternally) {
+        mapInstanceRef.current.flyTo([targetLat, targetLng], 15, { duration: 0.9 });
+        if (markerRef.current) markerRef.current.setLatLng([targetLat, targetLng]);
+        setCurrentCoords({ lat: targetLat, lng: targetLng });
+      }
+      updateParcelBoundary(LRef.current, mapInstanceRef.current, targetLat, targetLng, landAreaAcres);
     }
-  }, [landAreaAcres]);
+  }, [initialLat, initialLng, landAreaAcres]);
 
   const toggleMapType = (type) => {
     if (!mapInstanceRef.current || !activeLayers.satellite) return;
@@ -319,6 +361,8 @@ export default function LandMap({
     const ring = updateParcelBoundary(L, map, loc.lat, loc.lng, targetAcres);
 
     emitSelection(loc.lat, loc.lng, ring, {
+      origin: 'user-search',
+      name: loc.name,
       state: loc.state,
       district: loc.district,
       presetMeta: loc.demoSpecies

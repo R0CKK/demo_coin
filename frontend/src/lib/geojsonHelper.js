@@ -2,6 +2,27 @@
  * Pure GeoJSON RFC-7946 Polygon Helpers for Leaflet & MRV API
  */
 
+export const PARCEL_STATUS_STYLES = {
+  VERIFIED: { color: '#2e7d32', fillColor: '#81c784', label: 'Verified' },
+  MANUAL_REVIEW: { color: '#d97706', fillColor: '#fcd34d', label: 'Manual Review' },
+  REVERSAL_FLAGGED: { color: '#ea580c', fillColor: '#fdba74', label: 'Reversal Flagged' },
+  BLOCKED: { color: '#dc2626', fillColor: '#fca5a5', label: 'Blocked' },
+  PENDING: { color: '#2563eb', fillColor: '#93c5fd', label: 'Pending' }
+};
+
+export function getParcelStatusStyle(status) {
+  const key = (status || '').toUpperCase();
+  if (PARCEL_STATUS_STYLES[key]) return PARCEL_STATUS_STYLES[key];
+  if (key.includes('VERIFIED')) return PARCEL_STATUS_STYLES.VERIFIED;
+  return PARCEL_STATUS_STYLES.PENDING;
+}
+
+export function geoJsonToLatLngRing(geometry) {
+  const ring = geometry?.coordinates?.[0];
+  if (!Array.isArray(ring) || ring.length < 3) return [];
+  return ring.map(([lng, lat]) => [Number(lat), Number(lng)]);
+}
+
 export function buildParcelCornersLatLng(lat, lng, acres) {
   const areaM2 = (Number(acres) || 2) * 4046.86;
   const radiusMeters = Math.sqrt(areaM2 / Math.PI);

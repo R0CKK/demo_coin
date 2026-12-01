@@ -168,6 +168,40 @@ function createCreditsRouter({ pool }) {
     }
   });
 
+  router.get('/retirements/:receiptCode', async (req, res) => {
+    const code = (req.params.receiptCode || '').trim().toUpperCase();
+    if (!code) {
+      return res.status(400).json({ error: 'Receipt code is required.' });
+    }
+    const { rows } = await pool.query(
+      `SELECT cr.receipt_code, cr.buyer_name, cr.tco2e_retired, cr.retired_at,
+              cb.serial_id, cb.vintage_year,
+              p.district, p.state, p.species
+       FROM credit_retirements cr
+       JOIN credit_batches cb ON cb.id = cr.batch_id
+       JOIN parcels p ON p.id = cb.parcel_id
+       WHERE cr.receipt_code = $1
+       LIMIT 1`,
+      [code]
+    );
+    const rec = rows[0];
+    if (!rec) {
+      return res.status(404).json({ error: 'Retirement receipt not found.' });
+    }
+    return res.json({
+      verified: true,
+      receiptCode: rec.receipt_code,
+      serialId: rec.serial_id,
+      vintageYear: rec.vintage_year,
+      tco2eRetired: Number(rec.tco2e_retired),
+      buyerName: rec.buyer_name,
+      district: rec.district,
+      state: rec.state,
+      species: rec.species,
+      retiredAt: rec.retired_at
+    });
+  });
+
   return router;
 }
 

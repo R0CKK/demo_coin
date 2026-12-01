@@ -14,6 +14,7 @@ import CO2TrendChart from '../../components/CO2TrendChart';
 import SpeciesDonut from '../../components/SpeciesDonut';
 import DashboardSkeleton from '../../components/DashboardSkeleton';
 import MetricCard from '../../components/MetricCard';
+import FpoPoolingCard from '../../components/FpoPoolingCard';
 import { showToast } from '../../components/Toast';
 
 const LandMap = dynamic(() => import('../../components/LandMap'), {
@@ -40,6 +41,8 @@ const DashboardPage = () => {
   const [showTradeModal, setShowTradeModal] = useState(false);
   const [showCertModal, setShowCertModal] = useState(false);
 
+  const [clusters, setClusters] = useState([]);
+
   const [selectedBatchId, setSelectedBatchId] = useState('');
   const [coinsToSell, setCoinsToSell] = useState(1.0);
   const [selectedBuyer, setSelectedBuyer] = useState({ id: 'cb_01', name: 'Viksit Bharat Clean Energy Corp', pricePerTco2eInr: 1550 });
@@ -59,21 +62,29 @@ const DashboardPage = () => {
       router.push('/login');
       return;
     }
-    if (!identityVerified) {
+
+    const serverUser = await api.getMe();
+    const effectiveIdentityVerified = serverUser
+      ? Boolean(serverUser.isIdentityVerified)
+      : identityVerified;
+
+    if (!effectiveIdentityVerified) {
       router.push('/verify-identity');
       return;
     }
 
-    const name = localStorage.getItem('userName') || 'Raghav Sharma';
-    const email = localStorage.getItem('userEmail') || 'demo@carboncoin.in';
+    const name = serverUser?.name || localStorage.getItem('userName') || 'Raghav Sharma';
+    const email = serverUser?.email || localStorage.getItem('userEmail') || 'demo@carboncoin.in';
     setUser({ name, email });
 
-    const [userAssets, creditSummary] = await Promise.all([
+    const [userAssets, creditSummary, userClusters] = await Promise.all([
       api.getAssets(email),
-      api.getCreditsSummary()
+      api.getCreditsSummary(),
+      api.getClusters()
     ]);
 
     setAssets(userAssets);
+    setClusters(userClusters || []);
     setCarbonCoins(creditSummary.carbonCoins || 0);
     const activeBatches = (creditSummary.batches || []).filter(
       (b) => b.status === 'ACTIVE' || b.status === 'PARTIALLY_RETIRED'
@@ -271,6 +282,8 @@ const DashboardPage = () => {
               </div>
             </div>
 
+            <FpoPoolingCard assets={assets} clusters={clusters} onClusterUpdated={loadData} />
+
             <div className="portfolio-section">
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.2rem', flexWrap: 'wrap', gap: '0.8rem' }}>
                 <div>
@@ -293,7 +306,13 @@ const DashboardPage = () => {
                   </Link>
                 </div>
               ) : portfolioView === 'map' ? (
-                <LandMap initialLat={21.2721} initialLng={78.5869} landAreaAcres={assets[0]?.landArea || 3.5} readOnly={true} />
+                <LandMap
+                  initialLat={21.2721}
+                  initialLng={78.5869}
+                  landAreaAcres={assets[0]?.landArea || 3.5}
+                  parcels={assets}
+                  readOnly={true}
+                />
               ) : (
                 <div className="table-responsive">
                   <table className="assets-table">
@@ -443,6 +462,13 @@ const DashboardPage = () => {
                 <p><strong>Retired Volume:</strong> {tradeReceipt.coinsSold} tCO2e</p>
                 <p><strong>Total Payout:</strong> ₹{tradeReceipt.payoutAmount.toLocaleString()}</p>
                 <p><strong>Remaining Balance:</strong> {tradeReceipt.newBalance} tCO2e</p>
+                {tradeReceipt.receiptId && (
+                  <p>
+                    <Link href={`/verify-receipt/${tradeReceipt.receiptId}`} className="action-button secondary" style={{ display: 'inline-block', marginTop: '0.5rem' }}>
+                      Verify Public Registry Receipt
+                    </Link>
+                  </p>
+                )}
               </div>
               <button
                 type="button"

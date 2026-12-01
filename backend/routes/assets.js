@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const { z } = require('zod');
 const { requireAuth } = require('../middleware/auth');
 const { findOverlappingParcels, validateSinglePolygonGeometry } = require('../db/parcelRepo');
@@ -41,6 +42,21 @@ const verifyAssetSchema = z.object({
 function stateToCode(stateName) {
   const key = (stateName || '').trim().toLowerCase();
   return STATE_CODES[key] || 'IN';
+}
+
+async function generateBatchSerial(client, stateName, vintageYear = new Date().getFullYear()) {
+  const code = stateToCode(stateName);
+  try {
+    const seqRes = await client.query(`SELECT nextval('credit_batch_serial_seq') AS seq`);
+    const seq = seqRes.rows[0]?.seq;
+    if (seq !== undefined && seq !== null) {
+      return `IN-CC-${vintageYear}-${code}-${String(seq).padStart(6, '0')}`;
+    }
+  } catch {
+    // Fallback if sequence is not provisioned in a unit test stub
+  }
+  const suffix = crypto.randomBytes(3).toString('hex').toUpperCase();
+  return `IN-CC-${vintageYear}-${code}-${suffix}`;
 }
 
 async function callMlEngine(mlEngineUrl, payload) {
@@ -273,8 +289,7 @@ function createAssetsRouter({ pool, mlEngineUrl }) {
       const issuedQty = Number(analysis.carbonAccounting?.eligibleCarbonCoins || 0);
       if (analysis.decision === 'APPROVED' && issuedQty > 0) {
         const vintageYear = new Date().getFullYear();
-        const suffix = Math.floor(100000 + Math.random() * 900000);
-        const serialId = `IN-CC-${vintageYear}-${stateToCode(data.state)}-${suffix}`;
+        const serialId = await generateBatchSerial(client, data.state, vintageYear);
         const bufferWithheld = Number(analysis.carbonAccounting?.bufferDeduction || 0);
 
         const batchIns = await client.query(
@@ -283,10 +298,11 @@ function createAssetsRouter({ pool, mlEngineUrl }) {
              tco2e_issued, tco2e_available, buffer_withheld_tco2e, status
            )
            VALUES ($1, $2, $3, $4, $5, $6, $6, $7, 'ACTIVE')
+           ON CONFLICT (parcel_id, vintage_year) DO NOTHING
            RETURNING id, serial_id, vintage_year, tco2e_issued, tco2e_available, status`,
           [serialId, parcelId, runId, req.user.id, vintageYear, issuedQty, bufferWithheld]
         );
-        batch = batchIns.rows[0];
+        batch = batchIns.rows[0] || null;
       }
 
       const balRes = await client.query(
@@ -314,4 +330,4 @@ function createAssetsRouter({ pool, mlEngineUrl }) {
   return router;
 }
 
-module.exports = { createAssetsRouter };
+module.exports = { createAssetsRouter, generateBatchSerial };

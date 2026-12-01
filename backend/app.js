@@ -11,6 +11,7 @@ const { createVerifyRouter } = require('./routes/verify');
 const { createAssetsRouter } = require('./routes/assets');
 const { createCreditsRouter } = require('./routes/credits');
 const { createReviewRouter } = require('./routes/review');
+const { createClustersRouter } = require('./routes/clusters');
 
 function createApp(options = {}) {
   const pool = options.pool || defaultPool;
@@ -60,7 +61,8 @@ function createApp(options = {}) {
   app.use('/api/verify', createVerifyRouter({ pool }));
   app.use('/api/assets', createAssetsRouter({ pool, mlEngineUrl }));
   app.use('/api/credits', createCreditsRouter({ pool }));
-  app.use('/api/review', createReviewRouter({ pool }));
+  app.use('/api/review', createReviewRouter({ pool, mlEngineUrl }));
+  app.use('/api/clusters', createClustersRouter({ pool, mlEngineUrl }));
 
   app.use(errorHandler);
   return app;

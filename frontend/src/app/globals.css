@@ -149,6 +149,23 @@ body {
   color: var(--white);
 }
 
+.nav-tab-link {
+  background: #f1f5f9;
+  color: #112a1e;
+  border: 1px solid #cbd5e1;
+}
+
+.nav-tab-link:hover {
+  background: #e2e8f0;
+}
+
+.nav-tab-active {
+  background: #edf5ef !important;
+  color: #1b4332 !important;
+  border: 1px solid #1b4332 !important;
+  font-weight: 700;
+}
+
 .signup-btn:hover, .login-btn:hover {
   background-color: var(--dark-green);
 }
@@ -2536,4 +2553,74 @@ dialog::backdrop {
   background: rgba(15, 23, 42, 0.6);
   overflow: hidden;
   overscroll-behavior: contain;
+}
+
+/* 5-Stage Satellite Scan Tracker */
+.scan-stage-list {
+  list-style: none;
+  margin: 1rem auto 0;
+  padding: 0;
+  max-width: 540px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.scan-stage-item {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 8px;
+  font-size: 0.9rem;
+  background: #f8fafc;
+  color: #475569;
+  border: 1px solid #e2e8f0;
+}
+
+.scan-stage-item.active {
+  background: #f0fdf4;
+  color: #14532d;
+  border-color: #86efac;
+  font-weight: 600;
+}
+
+.scan-stage-item.done {
+  background: #ffffff;
+  color: #1b5e20;
+  border-color: #bbf7d0;
+}
+
+/* FPO Pooling Card */
+.fpo-pooling-card {
+  background: #ffffff;
+  color: #000000;
+  color-scheme: light;
+  border: 1px solid #cbd5e1;
+  border-left: 5px solid var(--primary-green);
+  border-radius: 16px;
+  padding: 1.5rem;
+  margin-bottom: 2rem;
+  box-shadow: var(--shadow);
+}
+
+.fpo-form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 0.85rem;
+  margin: 1rem 0;
+}
+
+.fpo-uplift-banner {
+  margin-top: 1rem;
+  padding: 1rem 1.25rem;
+  background: #f0fdf4;
+  border: 1px solid #86efac;
+  border-radius: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
 }

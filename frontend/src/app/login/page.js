@@ -36,8 +36,9 @@ const LoginPage = () => {
       const result = await api.login(credentials);
       if (result.success) {
         showToast(`Welcome back, ${result.user.name}!`, 'success');
-        // Smart routing: if KYC verified, directly go to dashboard!
-        if (result.user.isIdentityVerified) {
+        if (result.user.role === 'reviewer' || result.user.role === 'admin') {
+          router.push('/review');
+        } else if (result.user.isIdentityVerified) {
           router.push('/dashboard');
         } else {
           router.push('/verify-identity');
@@ -66,6 +67,16 @@ const LoginPage = () => {
     executeLogin(demoCreds);
   };
 
+  const handle1ClickReviewer = () => {
+    const revCreds = {
+      emailOrPhone: 'reviewer@carboncoin.in',
+      password: 'reviewer123'
+    };
+    setFormData(revCreds);
+    showToast('Logging in as MRV Reviewer...', 'info');
+    executeLogin(revCreds);
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     const newErrors = validateLoginForm(formData);
@@ -88,14 +99,24 @@ const LoginPage = () => {
           <div className="auth-form">
             <div className="auth-header-row">
               <h1 className="form-title">Log In</h1>
-              <button
-                type="button"
-                onClick={handle1ClickDemo}
-                className="demo-autofill-btn"
-                title="Log in directly with pre-seeded demo account"
-              >
-                1-Click Demo Login
-              </button>
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  onClick={handle1ClickDemo}
+                  className="demo-autofill-btn"
+                  title="Log in directly with pre-seeded demo account"
+                >
+                  1-Click Demo Login
+                </button>
+                <button
+                  type="button"
+                  onClick={handle1ClickReviewer}
+                  className="demo-autofill-btn"
+                  title="Log in directly as MRV Reviewer"
+                >
+                  Reviewer Login
+                </button>
+              </div>
             </div>
 
             {errors.auth && (
