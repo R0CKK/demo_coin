@@ -1,21 +1,26 @@
 /**
- * API Client with Hybrid Backend & LocalStorage Resilience
- * If the backend is running, it queries http://localhost:5000/api.
- * If backend is unreachable or during offline demos, it gracefully falls back to localStorage,
- * guaranteeing 100% demo continuity without any hiccups.
+ * API Client with JWT Auth & Honest Offline Preview Fallback
  */
+
+import { buildClosedParcelGeoJson } from './geojsonHelper';
 
 const BACKEND_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
 
-// Helper to broadcast balance changes to Navbar & Components
+function getAuthHeaders() {
+  const token = typeof window !== 'undefined' ? localStorage.getItem('authToken') : null;
+  return token
+    ? { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }
+    : { 'Content-Type': 'application/json' };
+}
+
 export function broadcastCoinUpdate(coins) {
   if (typeof window !== 'undefined') {
-    localStorage.setItem('carbonCoins', coins.toString());
-    window.dispatchEvent(new CustomEvent('carbonCoinsUpdated', { detail: coins }));
+    const val = Number(Number(coins || 0).toFixed(3));
+    localStorage.setItem('carbonCoins', val.toString());
+    window.dispatchEvent(new CustomEvent('carbonCoinsUpdated', { detail: val }));
   }
 }
 
-// Default Seeded Assets for demo user
 const DEFAULT_DEMO_ASSETS = [
   {
     id: 'ast_demo_01',
@@ -23,31 +28,44 @@ const DEFAULT_DEMO_ASSETS = [
     assetType: 'Agroforestry & Teak Plantation',
     species: 'Teak & Bamboo',
     treeCount: 350,
-    landArea: 2.5,
+    landArea: 3.5,
+    verifiedAreaHa: 1.4164,
     state: 'Maharashtra',
     district: 'Nagpur',
     surveyNumber: 'MH-NGP-712-44A',
-    status: 'AI Verified',
+    status: 'VERIFIED',
     ndviScore: 0.74,
     co2OffsetTons: 12.0,
-    carbonCoinsEarned: 120,
+    carbonCoinsEarned: 12.0,
+    serialId: 'IN-CC-2026-MH-000101',
+    tco2eAvailable: 12.0,
     verifiedAt: '2026-02-15T10:00:00.000Z'
   }
 ];
 
+const DEFAULT_DEMO_BUYERS = [
+  { id: 'cb_01', name: 'Viksit Bharat Clean Energy Corp', sector: 'Renewable Energy', pricePerTco2eInr: 1550, verified: true },
+  { id: 'cb_02', name: 'Tata Steel Carbon Offset Program', sector: 'Steel & Manufacturing', pricePerTco2eInr: 1780, verified: true },
+  { id: 'cb_03', name: 'Infosys Eco Action Initiative', sector: 'IT & Cloud Services', pricePerTco2eInr: 1620, verified: true }
+];
+
 export const api = {
-  // 1. Get Stored Session
   getUser() {
     if (typeof window === 'undefined') return null;
     const name = localStorage.getItem('userName') || 'Demo Contributor';
     const email = localStorage.getItem('userEmail') || 'demo@carboncoin.in';
     const isLoggedIn = localStorage.getItem('isLoggedIn') === 'true';
     const isIdentityVerified = localStorage.getItem('identityVerified') === 'true';
-    const carbonCoins = parseInt(localStorage.getItem('carbonCoins') || '120', 10);
-    return { name, email, isLoggedIn, isIdentityVerified, carbonCoins };
+    const carbonCoins = parseFloat(localStorage.getItem('carbonCoins') || '12');
+    return {
+      name,
+      email,
+      isLoggedIn,
+      isIdentityVerified,
+      carbonCoins: Number.isFinite(carbonCoins) ? carbonCoins : 0
+    };
   },
 
-  // 2. Signup
   async signup({ name, email, phone, password }) {
     try {
       const res = await fetch(`${BACKEND_URL}/auth/signup`, {
@@ -55,31 +73,31 @@ export const api = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, email, phone, password })
       });
+      const data = await res.json();
       if (res.ok) {
-        const data = await res.json();
+        if (typeof window !== 'undefined' && data.token) {
+          localStorage.setItem('authToken', data.token);
+        }
         return data;
       }
+      return { error: data.error || 'Signup failed' };
     } catch {
-      // Backend offline fallback
+      const mockUser = {
+        id: `usr_${Date.now()}`,
+        name,
+        email: email.toLowerCase(),
+        phone,
+        isIdentityVerified: false,
+        carbonCoins: 0
+      };
+      if (typeof window !== 'undefined') {
+        localStorage.setItem('userName', name);
+        localStorage.setItem('userEmail', email);
+      }
+      return { message: 'Account created (Offline Preview)', user: mockUser, offlinePreview: true };
     }
-
-    // Local storage fallback
-    const mockUser = {
-      id: `usr_${Date.now()}`,
-      name,
-      email: email.toLowerCase(),
-      phone,
-      isIdentityVerified: false,
-      carbonCoins: 0
-    };
-    if (typeof window !== 'undefined') {
-      localStorage.setItem('userName', name);
-      localStorage.setItem('userEmail', email);
-    }
-    return { message: 'Account created successfully (Local Sync)', user: mockUser };
   },
 
-  // 3. Login
   async login({ emailOrPhone, password }) {
     try {
       const res = await fetch(`${BACKEND_URL}/auth/login`, {
@@ -91,6 +109,7 @@ export const api = {
         const data = await res.json();
         if (typeof window !== 'undefined') {
           localStorage.setItem('isLoggedIn', 'true');
+          if (data.token) localStorage.setItem('authToken', data.token);
           localStorage.setItem('userName', data.user.name);
           localStorage.setItem('userEmail', data.user.email);
           localStorage.setItem('identityVerified', data.user.isIdentityVerified ? 'true' : 'false');
@@ -98,17 +117,20 @@ export const api = {
         }
         return { success: true, user: data.user };
       }
+      if (res.status === 401) {
+        const err = await res.json();
+        return { success: false, error: err.error || 'Invalid credentials' };
+      }
     } catch {
       // Backend offline fallback
     }
 
-    // Local demo login fallback
     if (typeof window !== 'undefined') {
       const savedName = localStorage.getItem('userName') || 'Raghav Sharma';
       const isDemo = emailOrPhone.includes('demo') || emailOrPhone.includes('raghav');
       const name = isDemo ? 'Raghav Sharma' : savedName;
       const verified = isDemo;
-      const coins = isDemo ? 120 : 0;
+      const coins = isDemo ? 12.0 : 0;
 
       localStorage.setItem('isLoggedIn', 'true');
       localStorage.setItem('userName', name);
@@ -118,6 +140,7 @@ export const api = {
 
       return {
         success: true,
+        offlinePreview: true,
         user: { name, email: emailOrPhone, isIdentityVerified: verified, carbonCoins: coins }
       };
     }
@@ -125,23 +148,23 @@ export const api = {
     return { success: false, error: 'Login failed' };
   },
 
-  // 4. Identity Verification
   async verifyIdentity({ email, aadhaarProvided = true, selfieProvided = true }) {
     try {
       const res = await fetch(`${BACKEND_URL}/verify/identity`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: getAuthHeaders(),
         body: JSON.stringify({ email, aadhaarProvided, selfieProvided })
       });
       if (res.ok) {
         const data = await res.json();
         if (typeof window !== 'undefined') {
           localStorage.setItem('identityVerified', 'true');
+          if (data.token) localStorage.setItem('authToken', data.token);
         }
         return data;
       }
     } catch {
-      // Backend offline fallback
+      // Offline fallback
     }
 
     if (typeof window !== 'undefined') {
@@ -149,17 +172,17 @@ export const api = {
     }
     return {
       verified: true,
-      status: 'Verified',
+      offlinePreview: true,
+      status: 'Verified (Offline Preview)',
       matchScore: 98.4,
       aadhaarMasked: 'XXXX-XXXX-8921',
-      verificationMethod: 'AI Biometric Facial & OCR Match'
+      verificationMethod: 'Offline Biometric Preview'
     };
   },
 
-  // 5. Get Assets
   async getAssets(email) {
     try {
-      const res = await fetch(`${BACKEND_URL}/assets?email=${encodeURIComponent(email || 'demo@carboncoin.in')}`);
+      const res = await fetch(`${BACKEND_URL}/assets`, { headers: getAuthHeaders() });
       if (res.ok) {
         const data = await res.json();
         return data.assets || [];
@@ -182,124 +205,158 @@ export const api = {
     return DEFAULT_DEMO_ASSETS;
   },
 
-  // 6. Register & Verify Asset
-  async registerAndVerifyAsset({ userEmail, assetType, species, treeCount, landArea, state, district, surveyNumber, treeAgeYears = 5 }) {
-    let result = null;
+  async scanParcel(payload) {
+    const geometry = payload.geometry || buildClosedParcelGeoJson(21.2721, 78.5869, payload.landArea || 3.5);
+    const body = { ...payload, geometry };
+
     try {
-      // Try backend verify endpoint
-      const res = await fetch(`${BACKEND_URL}/assets/verify`, {
+      const res = await fetch(`${BACKEND_URL}/assets/scan`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          userEmail,
-          assetType,
-          species,
-          treeCount,
-          landArea,
-          treeAgeYears
-        })
+        headers: getAuthHeaders(),
+        body: JSON.stringify(body)
       });
-      if (res.ok) {
-        result = await res.json();
+      const data = await res.json();
+      if (!res.ok) {
+        return {
+          eligible: false,
+          decision: 'BLOCKED',
+          flags: [data.code || 'SCAN_REJECTED'],
+          error: data.error || 'Parcel scan rejected',
+          offlinePreview: false
+        };
       }
+      return { ...data, offlinePreview: false };
     } catch {
-      // Fallback to local calculation
-    }
-
-    if (!result) {
-      // Local calculation fallback
-      const { calculateCarbonSequestration, estimateNDVIScore } = await import('./carbonEngine');
-      const metrics = calculateCarbonSequestration({ species, treeCount, landArea, treeAgeYears });
-      const ndviScore = estimateNDVIScore('healthy_canopy');
-
-      result = {
-        verified: true,
-        status: 'AI Verified',
-        satelliteProvider: 'Sentinel-2 / Landsat 9 Multi-Spectral',
-        ndviScore,
-        canopyDensity: `${Math.round(ndviScore * 100)}%`,
-        co2SequesteredTons: metrics.co2OffsetTons,
-        carbonCoinsIssued: metrics.carbonCoinsEarned
-      };
-    }
-
-    // Save newly created verified asset into user asset list in localStorage
-    if (typeof window !== 'undefined') {
-      const newAsset = {
-        id: `ast_${Date.now()}`,
-        userEmail: userEmail || 'demo@carboncoin.in',
-        assetType: assetType || 'Agroforestry & Tree Plantation',
-        species: species || 'Neem & Native Trees',
-        treeCount: Number(treeCount) || 100,
-        landArea: Number(landArea) || 1,
-        state: state || 'Maharashtra',
-        district: district || 'Nagpur',
-        surveyNumber: surveyNumber || `IN-SRV-${Math.floor(100 + Math.random() * 900)}`,
-        status: 'AI Verified',
-        ndviScore: result.ndviScore,
-        co2OffsetTons: result.co2SequesteredTons,
-        carbonCoinsEarned: result.carbonCoinsIssued,
-        verifiedAt: new Date().toISOString()
-      };
-
-      const existingAssets = await api.getAssets(userEmail);
-      const updatedAssets = [newAsset, ...existingAssets];
-      localStorage.setItem('userAssets', JSON.stringify(updatedAssets));
-
-      const currentCoins = parseInt(localStorage.getItem('carbonCoins') || '0', 10);
-      const newCoins = currentCoins + result.carbonCoinsIssued;
-      broadcastCoinUpdate(newCoins);
-    }
-
-    return result;
-  },
-
-  // 7. Trade / Liquidate Credits
-  async tradeCredits({ email, coinsToSell, buyerName, pricePerCoin = 650 }) {
-    try {
-      const res = await fetch(`${BACKEND_URL}/credits/trade`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, coinsToSell, buyerName, pricePerCoin })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        broadcastCoinUpdate(data.newBalance);
-        return data;
-      }
-    } catch {
-      // Backend offline fallback
-    }
-
-    // Local trade fallback
-    if (typeof window !== 'undefined') {
-      const currentCoins = parseInt(localStorage.getItem('carbonCoins') || '0', 10);
-      const count = Number(coinsToSell);
-      if (count > currentCoins) {
-        return { success: false, error: 'Insufficient Carbon Coins' };
-      }
-      const newBalance = currentCoins - count;
-      broadcastCoinUpdate(newBalance);
-
+      // Honest offline preview: never fabricate AI Verified status
+      const { calculateCarbonSequestration } = await import('./carbonEngine');
+      const metrics = calculateCarbonSequestration(payload);
       return {
-        success: true,
-        receiptId: `TX-VB-${Date.now().toString().slice(-6)}`,
-        coinsSold: count,
-        pricePerCoin,
-        payoutAmount: count * pricePerCoin,
-        buyerName: buyerName || 'Viksit Bharat Clean Energy Corp',
-        newBalance,
-        timestamp: new Date().toISOString()
+        offlinePreview: true,
+        analysisDate: new Date().toISOString().slice(0, 10),
+        engineVersion: 'offline-preview',
+        providerUsed: 'offline',
+        degradedMode: true,
+        eligible: false,
+        decision: 'OFFLINE_PREVIEW',
+        flags: ['OFFLINE_PREVIEW_UNVERIFIED'],
+        parcelAreaHa: Number(((Number(payload.landArea) || 3.5) * 0.404686).toFixed(4)),
+        landCover: {
+          treeCoverPct: 0,
+          croplandPct: 0,
+          grassShrubPct: 0,
+          mangrovePct: 0,
+          waterPct: 0,
+          builtUpPct: 0,
+          bareSoilPct: 0
+        },
+        vegetationEvidence: {
+          ndviMean12m: 0,
+          ndviMin12m: 0,
+          ndviMax12m: 0,
+          ndviSeasonalityAmp: 0,
+          ndreMean12m: 0,
+          canopyHeightMeanM: null,
+          canopyHeightP90M: null,
+          recentForestLossPct5yr: null,
+          claimConsistencyScore: 0
+        },
+        carbonAccounting: {
+          unit: 'tCO2e/yr',
+          tokenRatio: '1 CarbonCoin = 1 tCO2e',
+          grossRemovalsCentral: metrics.grossCentral,
+          parcelOwnEmissions: { ricePaddyCh4Co2e: 0, pondWaterCh4Co2e: 0, recentClearingLossCo2e: 0, total: 0 },
+          uncertaintyDiscountPct: 20,
+          uncertaintyDeduction: Number((metrics.grossCentral * 0.2).toFixed(3)),
+          bufferPoolPct: 15,
+          bufferDeduction: Number((metrics.grossCentral * 0.8 * 0.15).toFixed(3)),
+          netCreditableTco2eYr: metrics.co2OffsetTons,
+          eligibleCarbonCoins: 0
+        },
+        areaContext: {
+          note: 'Satellite engine offline; connect backend + ml-engine to fetch Climate TRACE v7 & OpenStreetMap context.',
+          searchRadiusKm: 15,
+          nearbyEmitters: [],
+          viirsThermalAnomalies12m: 0,
+          osmIndustrialOverlapPct: 0
+        },
+        dataSources: ['Offline Calculator Preview (Minting Disabled)']
       };
     }
-
-    return { success: false, error: 'Trade execution error' };
   },
 
-  // 8. Logout
+  async verifyAndMintParcel(payload) {
+    const geometry = payload.geometry || buildClosedParcelGeoJson(21.2721, 78.5869, payload.landArea || 3.5);
+    const res = await fetch(`${BACKEND_URL}/assets/verify`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ ...payload, geometry })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || 'Verification failed');
+    }
+    if (typeof window !== 'undefined' && data.updatedWalletBalance !== undefined) {
+      broadcastCoinUpdate(data.updatedWalletBalance);
+    }
+    return data;
+  },
+
+  async getCreditsSummary() {
+    try {
+      const res = await fetch(`${BACKEND_URL}/credits/balance`, { headers: getAuthHeaders() });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch {
+      // Offline fallback
+    }
+
+    const user = api.getUser();
+    const coins = user?.carbonCoins || 0;
+    return {
+      offlinePreview: true,
+      unit: 'tCO2e',
+      tokenRatio: '1 CarbonCoin = 1 tCO2e',
+      carbonCoins: coins,
+      batches: coins > 0
+        ? [{ id: 'batch_demo_01', serialId: 'IN-CC-2026-MH-000101', vintageYear: 2026, tco2eIssued: coins, tco2eAvailable: coins, status: 'ACTIVE', species: 'Teak & Bamboo', district: 'Nagpur' }]
+        : [],
+      corporateBuyers: DEFAULT_DEMO_BUYERS,
+      retirements: []
+    };
+  },
+
+  async retireCredits({ batchId, tco2eToSell, buyerName, buyerId, pricePerTco2eInr = 1550 }) {
+    try {
+      const res = await fetch(`${BACKEND_URL}/credits/retire`, {
+        method: 'POST',
+        headers: getAuthHeaders(),
+        body: JSON.stringify({ batchId, tco2eToSell, buyerName, buyerId, pricePerTco2eInr })
+      });
+      const data = await res.json();
+      if (res.ok) {
+        broadcastCoinUpdate(data.newBalance);
+        return {
+          success: true,
+          receiptId: data.retirement?.receipt_code,
+          serialId: data.serialId,
+          coinsSold: Number(data.retirement?.tco2e_retired || tco2eToSell),
+          pricePerCoin: Number(data.retirement?.price_per_tco2e_inr || pricePerTco2eInr),
+          payoutAmount: Number(data.retirement?.payout_inr || 0),
+          buyerName: data.retirement?.buyer_name || buyerName,
+          newBalance: data.newBalance
+        };
+      }
+      return { success: false, error: data.error || 'Retirement failed' };
+    } catch {
+      return { success: false, error: 'Backend offline: credit retirement requires live Postgres ledger.' };
+    }
+  },
+
   logout() {
     if (typeof window !== 'undefined') {
       localStorage.removeItem('isLoggedIn');
+      localStorage.removeItem('authToken');
       localStorage.removeItem('identityVerified');
       localStorage.removeItem('userName');
       localStorage.removeItem('userEmail');

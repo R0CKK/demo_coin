@@ -79,12 +79,12 @@ const HomePage = () => {
         <section className="how-it-works-section">
           <div className="container">
             <h2 className="section-title">How CarbonCoin Works in 3 Simple Steps</h2>
-            <p style={{ maxWidth: '650px', margin: '0 auto', color: '#1e293b', fontWeight: 500 }}>
+            <p style={{ maxWidth: '650px', margin: '0 auto', color: '#000000', fontWeight: 500 }}>
               Democratizing voluntary carbon markets for smallholder farmers and landowners with zero expensive auditors.
             </p>
 
             <div className="steps-visual">
-              <div className="step-card">
+              <article className="step-card">
                 <div className="step-number">1</div>
                 <div className="step-icon-wrapper" style={{ margin: '1rem auto', width: '48px', height: '48px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', background: '#e8f5e9', color: 'var(--primary-green)' }}>
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -96,11 +96,11 @@ const HomePage = () => {
                 <p>
                   Search your village or district on high-res satellite maps and adjust the interactive green parcel boundary.
                 </p>
-              </div>
+              </article>
 
-              <div className="step-arrow">→</div>
+              <div className="step-arrow" aria-hidden="true">→</div>
 
-              <div className="step-card">
+              <article className="step-card">
                 <div className="step-number">2</div>
                 <div className="step-icon-wrapper" style={{ margin: '1rem auto', width: '48px', height: '48px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', background: '#e8f5e9', color: 'var(--primary-green)' }}>
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -113,11 +113,11 @@ const HomePage = () => {
                 <p>
                   Sentinel-2 multi-spectral radar computes NDVI canopy density and validates annual photosynthetic biomass.
                 </p>
-              </div>
+              </article>
 
-              <div className="step-arrow">→</div>
+              <div className="step-arrow" aria-hidden="true">→</div>
 
-              <div className="step-card">
+              <article className="step-card">
                 <div className="step-number">3</div>
                 <div className="step-icon-wrapper" style={{ margin: '1rem auto', width: '48px', height: '48px', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', background: '#e8f5e9', color: 'var(--primary-green)' }}>
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -130,7 +130,7 @@ const HomePage = () => {
                 <p>
                   Receive Carbon Coins in your wallet. Liquidate directly to verified corporate buyers at ₹650/coin into your bank account.
                 </p>
-              </div>
+              </article>
             </div>
           </div>
         </section>
@@ -139,12 +139,12 @@ const HomePage = () => {
         <section className="impact-showcase">
           <div className="container">
             <h2 className="section-title">Visualizing Real-World Environmental Impact</h2>
-            <p style={{ maxWidth: '650px', margin: '0 auto', color: '#1e293b', fontWeight: 500 }}>
+            <p style={{ maxWidth: '650px', margin: '0 auto', color: '#000000', fontWeight: 500 }}>
               Translating verified carbon offsets into tangible equivalents based on EPA benchmarks.
             </p>
 
             <div className="equivalency-cards">
-              <div className="eq-card">
+              <article className="eq-card">
                 <div style={{ width: '44px', height: '44px', borderRadius: '50%', background: '#e8f5e9', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1rem', color: 'var(--primary-green)' }}>
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <rect x="2" y="5" width="20" height="14" rx="2"/>
@@ -154,9 +154,9 @@ const HomePage = () => {
                 <p>
                   <strong>12 Metric Tons CO₂</strong> equals taking <strong>2.6 passenger cars</strong> completely off the road for an entire year.
                 </p>
-              </div>
+              </article>
 
-              <div className="eq-card">
+              <article className="eq-card">
                 <div style={{ width: '44px', height: '44px', borderRadius: '50%', background: '#e8f5e9', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1rem', color: 'var(--primary-green)' }}>
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
@@ -165,9 +165,9 @@ const HomePage = () => {
                 <p>
                   Offsets the annual electricity emissions generated by <strong>5.8 urban households</strong>.
                 </p>
-              </div>
+              </article>
 
-              <div className="eq-card">
+              <article className="eq-card">
                 <div style={{ width: '44px', height: '44px', borderRadius: '50%', background: '#e8f5e9', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 1rem', color: 'var(--primary-green)' }}>
                   <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                     <path d="M22 2L11 13"/>
@@ -177,17 +177,17 @@ const HomePage = () => {
                 <p>
                   Negates the carbon footprint of <strong>3.5 roundtrip passenger flights</strong> between Delhi and London.
                 </p>
-              </div>
+              </article>
             </div>
           </div>
         </section>
 
         {/* 4. About Us & Viksit Bharat Mission Section */}
-        <section className="about-section" style={{ padding: '4rem 0', background: '#f9fbf9' }}>
+        <section className="about-section" style={{ padding: '4rem 0', background: '#f9fbf9', color: '#000000', colorScheme: 'light' }}>
           <div className="container">
             <h2 className="section-title">About CarbonCoin</h2>
 
-            <div style={{ maxWidth: '850px', margin: '0 auto', fontSize: '1.1rem', lineHeight: '1.8', color: '#333' }}>
+            <div style={{ maxWidth: '850px', margin: '0 auto', fontSize: '1.1rem', lineHeight: '1.8', color: '#000000' }}>
               <p>
                 CarbonCoin is a next-generation <strong>Carbon Capitalization Marketplace</strong> built under the
                 <strong> Viksit Bharat 2047</strong> vision to turn everyday environmental conservation into
@@ -204,26 +204,26 @@ const HomePage = () => {
             </div>
 
             <div className="features-grid" style={{ marginTop: '3rem', marginBottom: '1rem' }}>
-              <div className="feature-card">
+              <article className="feature-card">
                 <h3 className="feature-title">Democratization</h3>
-                <p className="feature-desc" style={{ color: 'black' }}>
+                <p className="feature-desc">
                   Empowering smallholders with parcels as small as 0.5 acres to participate in climate finance.
                 </p>
-              </div>
+              </article>
 
-              <div className="feature-card">
+              <article className="feature-card">
                 <h3 className="feature-title">AI & Satellite Verification</h3>
-                <p className="feature-desc" style={{ color: 'black' }}>
+                <p className="feature-desc">
                   Multi-spectral NIR band reflectance calculates photosynthetic biomass with sub-meter precision.
                 </p>
-              </div>
+              </article>
 
-              <div className="feature-card">
+              <article className="feature-card">
                 <h3 className="feature-title">Direct INR Liquidation</h3>
-                <p className="feature-desc" style={{ color: 'black' }}>
+                <p className="feature-desc">
                   Instant corporate matching with transparent quotes (₹640–₹680/coin) and automated settlement.
                 </p>
-              </div>
+              </article>
             </div>
           </div>
         </section>

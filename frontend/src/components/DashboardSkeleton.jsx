@@ -22,11 +22,11 @@ export default function DashboardSkeleton() {
 
       {/* Charts Grid Skeleton */}
       <div className="dashboard-charts-grid" style={{ marginTop: '2rem' }}>
-        <div className="dashboard-card skeleton-card" style={{ height: '280px' }}>
+        <div className="co2-trend-chart-card skeleton-card" style={{ height: '280px' }}>
           <div className="skeleton-line shimmer" style={{ width: '50%', height: '20px' }} />
           <div className="skeleton-line shimmer" style={{ width: '100%', height: '200px', marginTop: '1.5rem' }} />
         </div>
-        <div className="dashboard-card skeleton-card" style={{ height: '280px' }}>
+        <div className="species-donut-card skeleton-card" style={{ height: '280px' }}>
           <div className="skeleton-line shimmer" style={{ width: '50%', height: '20px' }} />
           <div className="skeleton-line shimmer" style={{ width: '100%', height: '200px', marginTop: '1.5rem' }} />
         </div>

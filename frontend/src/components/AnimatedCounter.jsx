@@ -21,6 +21,11 @@ export default function AnimatedCounter({
       return;
     }
 
+    if (hasAnimated.current) {
+      setDisplayValue(numTarget);
+      return;
+    }
+
     const startAnimation = () => {
       if (hasAnimated.current) return;
       hasAnimated.current = true;
@@ -31,7 +36,6 @@ export default function AnimatedCounter({
       const step = (currentTime) => {
         const elapsed = currentTime - startTime;
         const progress = Math.min(elapsed / duration, 1);
-        // Easing out cubic: 1 - Math.pow(1 - progress, 3)
         const easeOutProgress = 1 - Math.pow(1 - progress, 3);
         const currentVal = startVal + (numTarget - startVal) * easeOutProgress;
 

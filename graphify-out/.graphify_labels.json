@@ -1,1 +1,11 @@
-{"0": "Backend Server & Dependencies", "1": "Frontend Core & Next.js Dependencies", "2": "Authentication & Verification Pages", "3": "Dashboard & Analytics Visualization", "4": "Satellite Mapping & Geolocation Search", "5": "CarbonCoin System Architecture & PRD", "6": "Layout, Theme & Toast Notifications", "7": "Form Validation & Auth Tests", "8": "Carbon Sequestration & NDVI Engine", "9": "JavaScript Path Configuration", "10": "Next.js Build Configuration", "11": "PostCSS & Tailwind Pipeline", "12": "Brand Assets & Visual Media", "13": "Frontend Documentation & Scaffold"}
+{
+  "1": "Frontend Core & Next.js Dependencies",
+  "2": "Authentication & Verification Pages",
+  "4": "Satellite Mapping & Geolocation Search",
+  "8": "Carbon Sequestration & NDVI Engine",
+  "9": "JavaScript Path Configuration",
+  "10": "Next.js Build Configuration",
+  "11": "PostCSS & Tailwind Pipeline",
+  "12": "Brand Assets & Visual Media",
+  "13": "Frontend Documentation & Scaffold"
+}

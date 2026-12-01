@@ -19,20 +19,20 @@ const AboutPage = () => {
             </p>
             
             <div className="features-grid">
-              <div className="feature-card">
+              <article className="feature-card">
                 <h3 className="feature-title">Democratization</h3>
                 <p className="feature-desc">Making carbon markets accessible to individuals and small communities</p>
-              </div>
+              </article>
               
-              <div className="feature-card">
+              <article className="feature-card">
                 <h3 className="feature-title">Verification via AI & Satellite</h3>
                 <p className="feature-desc">Using advanced technology to verify green assets accurately</p>
-              </div>
+              </article>
               
-              <div className="feature-card">
+              <article className="feature-card">
                 <h3 className="feature-title">Monetization via Carbon Coins</h3>
                 <p className="feature-desc">Earn tradable carbon credits for your environmental contributions</p>
-              </div>
+              </article>
             </div>
           </div>
         </section>

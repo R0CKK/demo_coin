@@ -3,20 +3,61 @@
 import { useEffect, useRef, useState } from 'react';
 import 'leaflet/dist/leaflet.css';
 import { filterLocalLocations, searchOnlineLocations } from '../lib/locationSearch';
+import { buildParcelCornersLatLng, latLngRingToClosedGeoJson } from '../lib/geojsonHelper';
 
-// Indian Agroforestry & Farm presets for instant demo navigation
-const PRESET_LOCATIONS = [
-  { name: 'Nagpur, MH (Neem & Teak)', lat: 21.1458, lng: 79.0882, state: 'Maharashtra', district: 'Nagpur' },
-  { name: 'Nashik, MH (Horticulture)', lat: 19.9975, lng: 73.7898, state: 'Maharashtra', district: 'Nashik' },
+// 4 Nagpur MRV Demo Presets + Indian Agroforestry Hubs
+export const PRESET_LOCATIONS = [
+  {
+    name: 'Katol Orchard, Nagpur (Valid Agroforestry)',
+    lat: 21.2721,
+    lng: 78.5869,
+    state: 'Maharashtra',
+    district: 'Nagpur',
+    demoSpecies: 'neem',
+    demoTreeCount: 500,
+    demoAgeYears: 6,
+    demoAcres: 3.5
+  },
+  {
+    name: 'Ambazari Lake, Nagpur (Water Block Demo)',
+    lat: 21.1312,
+    lng: 79.0417,
+    state: 'Maharashtra',
+    district: 'Nagpur',
+    demoSpecies: 'neem',
+    demoTreeCount: 200,
+    demoAgeYears: 5,
+    demoAcres: 3.0
+  },
+  {
+    name: 'Koradi Power Station (Industrial Block Demo)',
+    lat: 21.2489,
+    lng: 79.0989,
+    state: 'Maharashtra',
+    district: 'Nagpur',
+    demoSpecies: 'neem',
+    demoTreeCount: 300,
+    demoAgeYears: 5,
+    demoAcres: 3.0
+  },
+  {
+    name: 'Nagpur Seasonal Cropland (Mismatch Demo)',
+    lat: 21.0950,
+    lng: 78.9850,
+    state: 'Maharashtra',
+    district: 'Nagpur',
+    demoSpecies: 'neem',
+    demoTreeCount: 500,
+    demoAgeYears: 6,
+    demoAcres: 3.5
+  },
   { name: 'Wayanad, KL (Bamboo & Forest)', lat: 11.6854, lng: 76.1320, state: 'Kerala', district: 'Wayanad' },
-  { name: 'Ludhiana, PB (Agro-farms)', lat: 30.9010, lng: 75.8573, state: 'Punjab', district: 'Ludhiana' },
-  { name: 'Sundarbans, WB (Mangroves)', lat: 21.9497, lng: 88.9004, state: 'West Bengal', district: 'South 24 Parganas' },
-  { name: 'Dehradun, UK (Forest Conservation)', lat: 30.3165, lng: 78.0322, state: 'Uttarakhand', district: 'Dehradun' }
+  { name: 'Sundarbans, WB (Mangroves)', lat: 21.9497, lng: 88.9004, state: 'West Bengal', district: 'South 24 Parganas' }
 ];
 
 export default function LandMap({
-  initialLat = 21.1458,
-  initialLng = 79.0882,
+  initialLat = 21.2721,
+  initialLng = 78.5869,
   landAreaAcres = 3.5,
   onLocationSelect,
   readOnly = false,
@@ -26,22 +67,45 @@ export default function LandMap({
   const mapInstanceRef = useRef(null);
   const markerRef = useRef(null);
   const polygonRef = useRef(null);
+  const vertexMarkersRef = useRef([]);
   const LRef = useRef(null);
 
   const [currentCoords, setCurrentCoords] = useState({ lat: initialLat, lng: initialLng });
-  const [mapType, setMapType] = useState('satellite'); // 'satellite' | 'streets'
+  const [mapType, setMapType] = useState('satellite');
   const [activeLayers, setActiveLayers] = useState({ satellite: null, streets: null });
   const [isLocating, setIsLocating] = useState(false);
 
-  // Location Search State
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
 
-  // Compute bounding box / polygon around pin based on acres
-  const updateParcelBoundary = (L, map, lat, lng, acres) => {
-    if (!map || !L) return;
+  const emitSelection = (lat, lng, ringLatLng, extra = {}) => {
+    const formatted = `${Math.abs(lat).toFixed(4)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lng).toFixed(4)}° ${lng >= 0 ? 'E' : 'W'}`;
+    setCurrentCoords({ lat, lng });
+    if (onLocationSelect) {
+      onLocationSelect({
+        lat: Number(lat.toFixed(5)),
+        lng: Number(lng.toFixed(5)),
+        coordinatesString: formatted,
+        geometry: latLngRingToClosedGeoJson(ringLatLng),
+        ...extra
+      });
+    }
+  };
+
+  const clearVertexMarkers = (map) => {
+    for (const vm of vertexMarkersRef.current) {
+      try {
+        map.removeLayer(vm);
+      } catch {
+        // ignore
+      }
+    }
+    vertexMarkersRef.current = [];
+  };
+
+  const renderPolygon = (L, map, ringCoords, centerLat, centerLng, acres) => {
     if (polygonRef.current) {
       try {
         map.removeLayer(polygonRef.current);
@@ -49,24 +113,9 @@ export default function LandMap({
         // ignore
       }
     }
-
-    // 1 acre = ~4046.86 m2. Radius in meters: sqrt(area / pi)
     const areaM2 = (Number(acres) || 2) * 4046.86;
-    const radiusMeters = Math.sqrt(areaM2 / Math.PI);
 
-    // Approximate lat/lng delta (1 deg lat ~= 111,320m)
-    const latDelta = radiusMeters / 111320;
-    const lngDelta = radiusMeters / (111320 * Math.cos((lat * Math.PI) / 180));
-
-    // Polygon coordinates for a realistic parcel boundary
-    const polygonCoords = [
-      [lat + latDelta * 0.95, lng - lngDelta * 0.9],
-      [lat + latDelta * 1.05, lng + lngDelta * 0.85],
-      [lat - latDelta * 0.85, lng + lngDelta * 1.1],
-      [lat - latDelta * 1.0, lng - lngDelta * 0.75]
-    ];
-
-    polygonRef.current = L.polygon(polygonCoords, {
+    polygonRef.current = L.polygon(ringCoords, {
       color: '#2e7d32',
       weight: 3,
       fillColor: '#81c784',
@@ -76,11 +125,46 @@ export default function LandMap({
 
     polygonRef.current.bindPopup(`
       <div style="font-family: sans-serif; font-size: 13px; line-height: 1.5;">
-        <strong style="color: #2e7d32;">Verified Green Parcel</strong><br/>
-        Area: <strong>${acres} Acres</strong> (~${Math.round(areaM2).toLocaleString()} m²)<br/>
-        Lat: <strong>${lat.toFixed(5)}</strong>, Lng: <strong>${lng.toFixed(5)}</strong>
+        <strong style="color: #2e7d32;">Parcel Boundary (GeoJSON)</strong><br/>
+        Declared Area: <strong>${acres} Acres</strong> (~${Math.round(areaM2).toLocaleString()} m²)<br/>
+        Lat: <strong>${centerLat.toFixed(5)}</strong>, Lng: <strong>${centerLng.toFixed(5)}</strong>
       </div>
     `);
+  };
+
+  const updateParcelBoundary = (L, map, lat, lng, acres) => {
+    if (!map || !L) return;
+    const polygonCoords = buildParcelCornersLatLng(lat, lng, acres);
+    renderPolygon(L, map, polygonCoords, lat, lng, acres);
+    clearVertexMarkers(map);
+
+    if (!readOnly) {
+      const vertexIcon = L.divIcon({
+        className: 'parcel-vertex-handle',
+        html: '<div style="width:12px;height:12px;border-radius:50%;background:#ffffff;border:2px solid #1b5e20;cursor:grab;"></div>',
+        iconSize: [12, 12],
+        iconAnchor: [6, 6]
+      });
+
+      vertexMarkersRef.current = polygonCoords.map((pt, idx) => {
+        const vm = L.marker(pt, { icon: vertexIcon, draggable: true }).addTo(map);
+        vm.on('dragend', () => {
+          const updatedRing = vertexMarkersRef.current.map((m) => {
+            const p = m.getLatLng();
+            return [p.lat, p.lng];
+          });
+          renderPolygon(L, map, updatedRing, lat, lng, acres);
+          const avgLat = updatedRing.reduce((s, p) => s + p[0], 0) / updatedRing.length;
+          const avgLng = updatedRing.reduce((s, p) => s + p[1], 0) / updatedRing.length;
+          if (markerRef.current) markerRef.current.setLatLng([avgLat, avgLng]);
+          emitSelection(avgLat, avgLng, updatedRing);
+        });
+        vm.bindTooltip(`Vertex ${idx + 1} (drag to adjust boundary)`, { direction: 'top' });
+        return vm;
+      });
+    }
+
+    return polygonCoords;
   };
 
   useEffect(() => {
@@ -88,37 +172,25 @@ export default function LandMap({
 
     async function initMap() {
       if (typeof window === 'undefined' || !mapContainerRef.current) return;
-      if (mapInstanceRef.current) return; // already initialized
+      if (mapInstanceRef.current) return;
 
       const container = mapContainerRef.current;
-
       const L = await import('leaflet');
       if (!isMounted || !mapContainerRef.current) return;
       LRef.current = L;
 
-      // Defensive cleanup: if container already has a leaflet id, ensure instance is destroyed
       if (container._leaflet_id) {
-        if (mapInstanceRef.current) {
-          try {
-            mapInstanceRef.current.remove();
-          } catch {
-            // ignore
-          }
-          mapInstanceRef.current = null;
-        }
         delete container._leaflet_id;
       }
 
-      // Create Map
       const map = L.map(container, {
         center: [initialLat, initialLng],
-        zoom: 14,
+        zoom: 15,
         zoomControl: true,
         scrollWheelZoom: !readOnly
       });
       mapInstanceRef.current = map;
 
-      // Base Tile Layers
       const satelliteLayer = L.tileLayer(
         'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
         {
@@ -138,7 +210,6 @@ export default function LandMap({
       satelliteLayer.addTo(map);
       setActiveLayers({ satellite: satelliteLayer, streets: streetsLayer });
 
-      // Clean SVG pin marker icon
       const customPinIcon = L.divIcon({
         className: 'custom-map-pin',
         html: `
@@ -165,42 +236,27 @@ export default function LandMap({
         popupAnchor: [0, -32]
       });
 
-      // Place Marker
       const marker = L.marker([initialLat, initialLng], {
         icon: customPinIcon,
         draggable: !readOnly
       }).addTo(map);
       markerRef.current = marker;
 
-      // Draw initial parcel boundary polygon
-      updateParcelBoundary(L, map, initialLat, initialLng, landAreaAcres);
-
-      const notifySelection = (lat, lng) => {
-        const formatted = `${Math.abs(lat).toFixed(4)}° ${lat >= 0 ? 'N' : 'S'}, ${Math.abs(lng).toFixed(4)}° ${lng >= 0 ? 'E' : 'W'}`;
-        setCurrentCoords({ lat, lng });
-        if (onLocationSelect) {
-          onLocationSelect({
-            lat: Number(lat.toFixed(5)),
-            lng: Number(lng.toFixed(5)),
-            coordinatesString: formatted
-          });
-        }
-      };
+      const initialRing = updateParcelBoundary(L, map, initialLat, initialLng, landAreaAcres);
+      emitSelection(initialLat, initialLng, initialRing);
 
       if (!readOnly) {
-        // Drag marker event
         marker.on('dragend', () => {
           const pos = marker.getLatLng();
-          updateParcelBoundary(L, map, pos.lat, pos.lng, landAreaAcres);
-          notifySelection(pos.lat, pos.lng);
+          const ring = updateParcelBoundary(L, map, pos.lat, pos.lng, landAreaAcres);
+          emitSelection(pos.lat, pos.lng, ring);
         });
 
-        // Click map to reposition marker
         map.on('click', (e) => {
           const { lat, lng } = e.latlng;
           marker.setLatLng([lat, lng]);
-          updateParcelBoundary(L, map, lat, lng, landAreaAcres);
-          notifySelection(lat, lng);
+          const ring = updateParcelBoundary(L, map, lat, lng, landAreaAcres);
+          emitSelection(lat, lng, ring);
         });
       }
     }
@@ -223,20 +279,19 @@ export default function LandMap({
     };
   }, []);
 
-  // Update polygon when land area changes
   useEffect(() => {
     if (mapInstanceRef.current && LRef.current) {
-      updateParcelBoundary(
+      const ring = updateParcelBoundary(
         LRef.current,
         mapInstanceRef.current,
         currentCoords.lat,
         currentCoords.lng,
         landAreaAcres
       );
+      emitSelection(currentCoords.lat, currentCoords.lng, ring);
     }
   }, [landAreaAcres]);
 
-  // Switch Tile Layer (Satellite vs OpenStreetMap)
   const toggleMapType = (type) => {
     if (!mapInstanceRef.current || !activeLayers.satellite) return;
     const map = mapInstanceRef.current;
@@ -252,32 +307,31 @@ export default function LandMap({
     }
   };
 
-  // Jump to location
   const jumpToLocation = (loc) => {
     if (!mapInstanceRef.current || !markerRef.current || !LRef.current) return;
     const map = mapInstanceRef.current;
     const marker = markerRef.current;
     const L = LRef.current;
 
-    map.flyTo([loc.lat, loc.lng], 15, { duration: 1.2 });
+    const targetAcres = loc.demoAcres || landAreaAcres;
+    map.flyTo([loc.lat, loc.lng], 15, { duration: 1.0 });
     marker.setLatLng([loc.lat, loc.lng]);
-    updateParcelBoundary(L, map, loc.lat, loc.lng, landAreaAcres);
+    const ring = updateParcelBoundary(L, map, loc.lat, loc.lng, targetAcres);
 
-    const formatted = `${Math.abs(loc.lat).toFixed(4)}° N, ${Math.abs(loc.lng).toFixed(4)}° E`;
-    setCurrentCoords({ lat: loc.lat, lng: loc.lng });
-
-    if (onLocationSelect) {
-      onLocationSelect({
-        lat: loc.lat,
-        lng: loc.lng,
-        coordinatesString: formatted,
-        state: loc.state,
-        district: loc.district
-      });
-    }
+    emitSelection(loc.lat, loc.lng, ring, {
+      state: loc.state,
+      district: loc.district,
+      presetMeta: loc.demoSpecies
+        ? {
+            species: loc.demoSpecies,
+            treeCount: loc.demoTreeCount,
+            treeAgeYears: loc.demoAgeYears,
+            landArea: loc.demoAcres
+          }
+        : null
+    });
   };
 
-  // Search Input Handler: Instant local feedback + opens dropdown
   const handleSearchChange = (e) => {
     const val = e.target.value;
     setSearchQuery(val);
@@ -292,41 +346,31 @@ export default function LandMap({
     }
   };
 
-  // Perform full search (Local + Online Nominatim)
   const executeSearch = async () => {
     if (!searchQuery.trim()) return;
-
     setIsSearching(true);
     const localMatches = filterLocalLocations(searchQuery);
 
     try {
       const onlineMatches = await searchOnlineLocations(searchQuery);
-      // Deduplicate
       const combined = [...localMatches];
       for (const onl of onlineMatches) {
         if (!combined.some((c) => Math.abs(c.lat - onl.lat) < 0.05 && Math.abs(c.lng - onl.lng) < 0.05)) {
           combined.push(onl);
         }
       }
-
       setSearchResults(combined);
       setShowDropdown(true);
-
-      // Auto-jump to first result if found
-      if (combined.length > 0) {
-        jumpToLocation(combined[0]);
-      }
+      if (combined.length > 0) jumpToLocation(combined[0]);
     } catch {
-      if (localMatches.length > 0) {
-        jumpToLocation(localMatches[0]);
-      }
+      if (localMatches.length > 0) jumpToLocation(localMatches[0]);
     } finally {
       setIsSearching(false);
     }
   };
 
   const handleKeyDown = (e) => {
-    if (e.key === 'Enter') {
+    if (e.key === 'Enter' && !e.nativeEvent?.isComposing) {
       e.preventDefault();
       executeSearch();
     }
@@ -338,22 +382,17 @@ export default function LandMap({
     jumpToLocation(item);
   };
 
-  // Browser Geolocation
   const handleUseCurrentLocation = () => {
-    if (typeof window === 'undefined' || !navigator.geolocation) {
-      alert('Geolocation is not supported by your browser.');
-      return;
-    }
+    if (typeof window === 'undefined' || !navigator.geolocation) return;
 
     setIsLocating(true);
     navigator.geolocation.getCurrentPosition(
       (position) => {
         setIsLocating(false);
-        const { latitude, longitude } = position.coords;
         jumpToLocation({
           name: 'Current Location',
-          lat: latitude,
-          lng: longitude,
+          lat: position.coords.latitude,
+          lng: position.coords.longitude,
           state: 'Local Region',
           district: 'GPS Fixed'
         });
@@ -370,10 +409,12 @@ export default function LandMap({
 
   return (
     <div className="land-map-wrapper">
-      {/* 1. Location Search Bar (Visible in editable mode) */}
       {!readOnly && (
-        <div className="map-search-bar-container">
+        <search className="map-search-bar-container">
           <div className="search-input-wrapper">
+            <label htmlFor="parcel-location-search" className="visually-hidden">
+              Search village, district, or PIN code
+            </label>
             <svg
               className="search-icon-svg"
               width="18"
@@ -385,16 +426,22 @@ export default function LandMap({
               strokeLinecap="round"
               strokeLinejoin="round"
               style={{ marginRight: '8px' }}
+              aria-hidden="true"
             >
               <circle cx="11" cy="11" r="8" />
               <line x1="21" y1="21" x2="16.65" y2="16.65" />
             </svg>
             <input
-              type="text"
-              placeholder="Search village, district, or pin code (e.g. Katol, Pune, Wayanad, 440001)..."
+              id="parcel-location-search"
+              name="locationQuery"
+              type="search"
+              placeholder="Search village, district, or pin code (e.g. Katol, Pune, Wayanad)..."
               value={searchQuery}
               onChange={handleSearchChange}
               onKeyDown={handleKeyDown}
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
               className="map-search-input"
             />
             {searchQuery && (
@@ -406,7 +453,7 @@ export default function LandMap({
                   setShowDropdown(false);
                 }}
                 className="clear-search-btn"
-                title="Clear search"
+                aria-label="Clear search"
               >
                 ✕
               </button>
@@ -421,27 +468,27 @@ export default function LandMap({
             </button>
           </div>
 
-          {/* Search Results Dropdown */}
           {showDropdown && searchResults.length > 0 && (
             <div className="search-dropdown-menu">
               {searchResults.map((item, idx) => (
-                <div
+                <button
+                  type="button"
                   key={idx}
                   className="search-result-item"
+                  style={{ width: '100%', textAlign: 'left', background: 'none', border: 'none' }}
                   onClick={() => selectSearchResult(item)}
                 >
                   <div className="result-name">{item.name}</div>
                   <div className="result-sub">
                     {item.district}, {item.state} • {item.lat.toFixed(4)}° N, {item.lng.toFixed(4)}° E
                   </div>
-                </div>
+                </button>
               ))}
             </div>
           )}
-        </div>
+        </search>
       )}
 
-      {/* 2. Top Map Controls */}
       {!readOnly && (
         <div className="map-toolbar">
           <div className="map-layer-selector">
@@ -472,25 +519,20 @@ export default function LandMap({
         </div>
       )}
 
-      {/* 3. Interactive Leaflet Map Container */}
       <div className="map-container-frame">
         <div ref={mapContainerRef} className="map-view-box" />
 
-        {/* Real-time scanning radar overlay for Step 3 */}
         {showScanEffect && (
           <div className="map-satellite-scan-overlay">
-            <div className="satellite-scan-line"></div>
-            <div className="satellite-tag">
-              SENTINEL-2 MULTI-SPECTRAL CANOPY SCAN ACTIVE
-            </div>
+            <div className="satellite-scan-line" />
+            <div className="satellite-tag">SENTINEL-2 MULTI-SPECTRAL CANOPY SCAN ACTIVE</div>
           </div>
         )}
       </div>
 
-      {/* 4. Preset Indian Agricultural Hubs */}
       {!readOnly && (
         <div className="presets-bar">
-          <span className="presets-label">Quick Farming Hubs:</span>
+          <span className="presets-label">Nagpur MRV Demos &amp; Hubs:</span>
           {PRESET_LOCATIONS.map((loc) => (
             <button
               key={loc.name}
@@ -504,7 +546,6 @@ export default function LandMap({
         </div>
       )}
 
-      {/* 5. Coordinates readout and instruction pill */}
       <div className="coordinates-readout-card">
         <div className="coord-info">
           <div style={{ width: '8px', height: '8px', borderRadius: '50%', backgroundColor: 'var(--primary-green)' }} />
@@ -514,8 +555,8 @@ export default function LandMap({
             </div>
             <div className="coord-hint">
               {readOnly
-                ? 'Target land parcel coordinates'
-                : 'Search above, click anywhere on the satellite map, or drag the pin to position your land parcel.'}
+                ? 'Target parcel polygon (RFC-7946 GeoJSON)'
+                : 'Click map, drag pin, or drag the 4 white corner handles to refine your parcel polygon.'}
             </div>
           </div>
         </div>

@@ -1,0 +1,20 @@
+{
+  "0": "backend/package.json",
+  "3": "test_evidence_and_math.py",
+  "5": "CarbonCoin Marketplace Platform",
+  "6": "test_stac_fallback_caps_sentinel_scenes_for_bounded_latency",
+  "7": "dashboard/page.js",
+  "14": "app.js",
+  "15": "app.py",
+  "16": "emitter_context.py",
+  "17": "postgres",
+  "18": "api.test.js",
+  "19": "dependencies",
+  "20": "seed.js",
+  "21": "scripts",
+  "22": "pool.js",
+  "23": "accounting/__init__.py",
+  "24": "ingestion/__init__.py",
+  "25": "jobs/__init__.py",
+  "26": "research/__init__.py"
+}
