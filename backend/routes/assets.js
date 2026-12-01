@@ -330,4 +330,4 @@ function createAssetsRouter({ pool, mlEngineUrl }) {
   return router;
 }
 
-module.exports = { createAssetsRouter, generateBatchSerial };
+module.exports = { createAssetsRouter, generateBatchSerial, callMlEngine };

@@ -73,15 +73,30 @@ def uncertainty_lookup(req: UncertaintyLookupRequest):
     )
 
 
-def _extract_satellite(geom: dict, use_gee: bool, allow_stac_fallback: bool) -> tuple[dict, str]:
+def _extract_satellite(
+    geom: dict,
+    use_gee: bool,
+    allow_stac_fallback: bool,
+    include_spatial_preview: bool = False,
+) -> tuple[dict, str]:
     if use_gee:
         try:
-            return extract_gee_evidence(geom), "gee"
+            ev = (
+                extract_gee_evidence(geom, include_spatial_preview=True)
+                if include_spatial_preview
+                else extract_gee_evidence(geom)
+            )
+            return ev, "gee"
         except Exception as exc:
             if not allow_stac_fallback:
                 raise
             print(f"[WARN] GEE extraction failed, falling back to Planetary Computer STAC: {exc}")
-    return extract_stac_evidence(geom), "planetary_computer"
+    ev = (
+        extract_stac_evidence(geom, include_spatial_preview=True)
+        if include_spatial_preview
+        else extract_stac_evidence(geom)
+    )
+    return ev, "planetary_computer"
 
 
 def _timeout_degraded_evidence(geom: dict) -> dict:
@@ -132,6 +147,7 @@ def analyze_parcel(req: AnalyzeParcelRequest):
             geom,
             use_gee,
             req.options.provider == "auto",
+            req.options.includeSpatialPreview,
         )
         area_future = (
             executor.submit(fetch_area_context, geom, 0)
@@ -190,5 +206,6 @@ def analyze_parcel(req: AnalyzeParcelRequest):
         vegetationEvidence=evidence["vegetation_evidence"],
         carbonAccounting=accounting,
         areaContext=area_context,
+        spatialPreview=evidence.get("spatial_preview", []),
         dataSources=sources,
     )

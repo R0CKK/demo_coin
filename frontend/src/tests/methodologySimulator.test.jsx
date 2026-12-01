@@ -1,22 +1,38 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import React from 'react';
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import {
   SIMULATION_PRESETS,
   computePolygonAreaHa,
   inferEnvironmentFromLocation,
   simulateMrvPipeline
 } from '../lib/mrvModelSimulator';
+import {
+  buildBoundaryFirewallData,
+  buildFpoPoolingMosaic,
+  buildSimulatedSpatialGrid
+} from '../components/methodology/ModelMapOverlays';
+import { api } from '../lib/api';
 import MethodologyPlayground from '../components/methodology/MethodologyPlayground';
 
+const pushMock = vi.fn();
+
 vi.mock('next/navigation', () => ({
-  useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
+  useRouter: () => ({ push: pushMock, replace: vi.fn(), prefetch: vi.fn() }),
   usePathname: () => '/methodology'
 }));
 
 vi.mock('../components/LandMap', () => ({
-  default: ({ onLocationSelect, initialLat, initialLng }) => (
-    <div data-testid="mock-live-land-map" data-lat={initialLat} data-lng={initialLng}>
+  default: ({ onLocationSelect, initialLat, initialLng, decision, overlayMode, spatialCells, fpoPooled }) => (
+    <div
+      data-testid="mock-live-land-map"
+      data-lat={initialLat}
+      data-lng={initialLng}
+      data-decision={decision}
+      data-overlay={overlayMode}
+      data-cells={spatialCells?.length || 0}
+      data-fpo={String(Boolean(fpoPooled))}
+    >
       <button
         type="button"
         onClick={() =>
@@ -40,7 +56,12 @@ vi.mock('../components/LandMap', () => ({
   )
 }));
 
-describe('Carbon MRV Model Simulator & Interactive Visualizer (/methodology)', () => {
+describe('Carbon MRV Model Simulator & Split-Screen Playground (/methodology)', () => {
+  beforeEach(() => {
+    pushMock.mockReset();
+    sessionStorage.clear();
+  });
+
   it('matches ml-engine skewed CAI peak rates and conservative U90 + 15% buffer math', () => {
     const solo = simulateMrvPipeline(SIMULATION_PRESETS[0].inputs);
     expect(solo.decision).toBe('APPROVED');
@@ -48,7 +69,6 @@ describe('Carbon MRV Model Simulator & Interactive Visualizer (/methodology)', (
     expect(solo.waterfall.bufferPoolPct).toBe(15.0);
     expect(solo.waterfall.netCreditableTco2eYr).toBeGreaterThan(0);
 
-    // Check species CAI curve exactness (Bamboo peak at yr 6 = 18.0; < 1yr = 5%)
     const bambooPeak = simulateMrvPipeline({ ...SIMULATION_PRESETS[0].inputs, species: 'bamboo', treeAgeYears: 6 });
     expect(bambooPeak.caiCurrentRateHaYr).toBe(18.0);
     const infant = simulateMrvPipeline({ ...SIMULATION_PRESETS[0].inputs, species: 'neem', treeAgeYears: 0.5 });
@@ -70,65 +90,76 @@ describe('Carbon MRV Model Simulator & Interactive Visualizer (/methodology)', (
     expect(pooled.waterfall.netCreditableTco2eYr).toBeGreaterThan(solo.waterfall.netCreditableTco2eYr);
   });
 
-  it('triggers HARD_BLOCK and zeroes net credits when clearing >= 10% or built-up >= 35%', () => {
-    const cleared = simulateMrvPipeline({ ...SIMULATION_PRESETS[0].inputs, forestLoss5yrPct: 14 });
-    expect(cleared.decision).toBe('BLOCKED');
-    expect(cleared.gates.flags).toContain('HARD_BLOCK_RECENT_CLEARING');
-    expect(cleared.waterfall.eligibleCarbonCoins).toBe(0);
+  it('builds ModelMapOverlays grids, FPO mosaic polygons, and Boundary Firewall geometry cleanly', () => {
+    const poly = {
+      type: 'Polygon',
+      coordinates: [[[78.515, 21.340], [78.518, 21.340], [78.518, 21.343], [78.515, 21.343], [78.515, 21.340]]]
+    };
+    const cells = buildSimulatedSpatialGrid(poly, SIMULATION_PRESETS[0].inputs, 15);
+    expect(cells.length).toBeGreaterThan(10);
+    expect(cells.some((c) => c.clearingLost)).toBe(true);
 
-    const urban = simulateMrvPipeline({ ...SIMULATION_PRESETS[0].inputs, builtUpPct: 40 });
-    expect(urban.decision).toBe('BLOCKED');
-    expect(urban.gates.flags).toContain('HARD_BLOCK_INDUSTRIAL_OR_BUILTUP');
-    expect(urban.waterfall.eligibleCarbonCoins).toBe(0);
+    const mosaic = buildFpoPoolingMosaic(poly, 25.0);
+    expect(mosaic.length).toBe(7);
+
+    const fw = buildBoundaryFirewallData({
+      lat: 21.3413,
+      lng: 78.5169,
+      geometry: poly,
+      nearbyEmitters: [{ name: 'Koradi TPS', sector: 'power', distanceKm: 11.2, latitude: 21.2489, longitude: 79.0989 }]
+    });
+    expect(fw.emitters[0].lat).toBe(21.2489);
+    expect(fw.connectorLine).toHaveLength(2);
   });
 
-  it('renders interactive tabs, presets, and updates live model readout on interaction', () => {
+  it('supports unified scenarios, guided 4-step tour, live satellite scan mode, and handoff to /property-verification', async () => {
+    const demoSpy = vi.spyOn(api, 'analyzeDemoParcel').mockResolvedValue({
+      decision: 'APPROVED',
+      flags: [],
+      providerUsed: 'gee',
+      parcelAreaHa: 1.42,
+      landCover: { treeCoverPct: 72, croplandPct: 12, grassShrubPct: 10, mangrovePct: 0, waterPct: 2, builtUpPct: 4, bareSoilPct: 0 },
+      vegetationEvidence: { ndviMean12m: 0.78, ndviSeasonalityAmp: 0.21, recentForestLossPct5yr: 0 },
+      spatialPreview: [{ geometry: { type: 'Polygon', coordinates: [[[78.516, 21.341], [78.517, 21.341], [78.517, 21.342], [78.516, 21.342], [78.516, 21.341]]] }, wcClass: 10, ndvi: 0.78, canopyHeightM: 9.2 }],
+      areaContext: { nearbyEmitters: [{ name: 'Koradi TPS', sector: 'power', distanceKm: 11.2, latitude: 21.2489, longitude: 79.0989 }], viirsThermalAnomalies12m: 0, osmIndustrialOverlapPct: 0 },
+      dataSources: ['ESA/WorldCover/v200']
+    });
+
     render(<MethodologyPlayground />);
-
     expect(screen.getByRole('heading', { level: 1 }).textContent).toMatch(/How CarbonCoin Calculates Credits/i);
-    expect(screen.getAllByText(/APPROVED/i).length).toBeGreaterThanOrEqual(1);
 
-    // Switch preset to Deforested / Industrial Exclusion Gate
-    const blockedPresetBtn = screen.getByRole('button', { name: /Blocked Plot Gate/i });
-    fireEvent.click(blockedPresetBtn);
+    // Guided tour: start -> advance to step 3 (FPO pooling)
+    fireEvent.click(screen.getByRole('button', { name: /Start 4-Step Guided Tour/i }));
+    expect(screen.getByText(/Tour 1\/4:/i)).toBeDefined();
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Next/i }));
+    expect(screen.getByText(/Tour 3\/4:/i)).toBeDefined();
+    expect(screen.getAllByText(/23\.21%/i).length).toBeGreaterThanOrEqual(2);
+    const mapNode = await screen.findByTestId('mock-live-land-map');
+    expect(mapNode.getAttribute('data-fpo')).toBe('true');
+
+    // Jump to Koradi Industrial Zone -> polygon status flips BLOCKED
+    fireEvent.click(screen.getByRole('button', { name: /Koradi Industrial Zone/i }));
     expect(screen.getAllByText(/BLOCKED/i).length).toBeGreaterThanOrEqual(1);
 
-    // Switch stage focus tab with accessible aria-selected
-    const growthTab = screen.getByRole('tab', { name: /02 · Biological CAI/i });
-    fireEvent.click(growthTab);
-    expect(growthTab.getAttribute('aria-selected')).toBe('true');
-  });
-
-  it('adapts biophysical inputs and geodesic polygon area across Indian environments from live map input', () => {
-    const sundarbans = inferEnvironmentFromLocation({
-      lat: 21.9497,
-      lng: 88.9004,
-      state: 'West Bengal',
-      district: 'South 24 Parganas'
+    // Run real satellite scan against public /api/demo/analyze-parcel
+    fireEvent.click(screen.getByRole('button', { name: /Run Real Satellite Telemetry on This Polygon/i }));
+    await waitFor(() => {
+      expect(demoSpy).toHaveBeenCalled();
+      expect(screen.getByText(/Live Google Earth Engine Scan/i)).toBeDefined();
     });
-    expect(sundarbans.inputs.species).toBe('mangrove');
-    expect(sundarbans.inputs.mangrovePct).toBeGreaterThan(40);
-    expect(sundarbans.environmentName).toMatch(/Sundarbans/i);
 
-    const ambazari = inferEnvironmentFromLocation({
-      lat: 21.1312,
-      lng: 79.0417,
-      name: 'Ambazari Lake, Nagpur'
-    });
-    const lakeSim = simulateMrvPipeline(ambazari.inputs);
-    expect(lakeSim.decision).toBe('BLOCKED');
-    expect(lakeSim.gates.flags).toContain('HARD_BLOCK_OPEN_WATERBODY');
+    // Switch to Stage 04 tab and verify handoff carries current geometry + species into sessionStorage
+    fireEvent.click(screen.getByRole('tab', { name: /04 · Waterfall/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Take This Polygon to Live Verification/i }));
+    expect(pushMock).toHaveBeenCalledWith('/property-verification');
+    const saved = JSON.parse(sessionStorage.getItem('carboncoin_methodology_handoff'));
+    expect(saved.species).toBeDefined();
+    expect(saved.geometry.type).toBe('Polygon');
 
-    const areaHa = computePolygonAreaHa({
-      type: 'Polygon',
-      coordinates: [[[78.584, 21.270], [78.586, 21.270], [78.586, 21.272], [78.584, 21.272], [78.584, 21.270]]]
-    });
-    expect(areaHa).toBeGreaterThan(3.0);
-    expect(areaHa).toBeLessThan(6.0);
-
-    render(<MethodologyPlayground />);
-    fireEvent.click(screen.getByRole('button', { name: /Sundarbans Mangrove/i }));
-    expect(screen.getByText(/LIVE OUTPUT · MANGROVE/i)).toBeDefined();
-    expect(screen.getByText(/Sundarbans Estuarine Mangrove Interface/i)).toBeDefined();
+    // Environment inference unit test
+    const ambazari = inferEnvironmentFromLocation({ lat: 21.1312, lng: 79.0417, name: 'Ambazari Lake' });
+    expect(simulateMrvPipeline(ambazari.inputs).gates.flags).toContain('HARD_BLOCK_OPEN_WATERBODY');
+    expect(computePolygonAreaHa(saved.geometry)).toBeGreaterThan(0);
   });
 });

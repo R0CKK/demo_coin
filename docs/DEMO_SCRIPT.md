@@ -22,5 +22,5 @@
 3. Highlight the live uncertainty drop calibrated from our `n = 6,055` pan-India AlphaEarth + NASA GEDI L4A benchmark: $U_{90\%}$ drops from **`40.0%` (solo)** to **`23.62%`–`23.21%` (pooled)**, unlocking **~`+27%–28%` more creditable $\text{tCO}_2\text{e/yr}$** for smallholders without weakening conservatism.
 
 ## Minute 3:00 – 4:00 | Public Registry Receipt & Annual NDVI Reversal Protection (`/review`)
-1. In `/dashboard`, open **Trade & Offset Credits**, retire `2.0 tCO2e` to a corporate buyer (`SELECT ... FOR UPDATE` row lock prevents double-spending), and click the generated **Public Verification Link (`/verify/CC-...`)** showing the verifiable third-party receipt.
+1. In `/dashboard`, open **Trade & Offset Credits**, retire `2.0 tCO2e` to a corporate buyer (`SELECT ... FOR UPDATE` row lock prevents double-spending), and click the generated **Public Verification Link (`/verify-receipt/RET-IN-...`)** showing the verifiable third-party receipt.
 2. Switch to `/review` as `reviewer@carboncoin.in`, click **"Simulate Demo NDVI Reversal (-0.25)"**, and show how an abrupt tree-loss signal automatically flips the parcel to `REVERSAL_FLAGGED` and freezes active `credit_batches` until audit.

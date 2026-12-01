@@ -505,3 +505,62 @@ def test_uncertainty_lookup_endpoint():
     assert set(body["curve"].keys()) == {"0.5", "1.5", "5.0", "25.0"}
 
 
+def test_emitters_preserve_coordinates_and_analyze_returns_spatial_preview(monkeypatch):
+    from ingestion import emitter_context
+
+    ct_matches = emitter_context.parse_climate_trace_nearby(
+        [{"name": "Koradi TPS", "sector": "power", "centroid": {"latitude": 21.2489, "longitude": 79.0989}, "emissionsQuantity": 4200000}],
+        lat=21.3413,
+        lon=78.5169,
+        radius_km=80.0,
+    )
+    assert len(ct_matches) == 1
+    assert ct_matches[0]["latitude"] == 21.2489
+    assert ct_matches[0]["longitude"] == 79.0989
+
+    def fake_extract(_geom, use_gee, allow_fallback, include_spatial_preview=False):
+        ev = _make_evidence()
+        if include_spatial_preview:
+            ev["spatial_preview"] = [
+                {
+                    "geometry": KATOL_POLY,
+                    "wcClass": 10,
+                    "ndvi": 0.74,
+                    "canopyHeightM": 8.4,
+                }
+            ]
+        return ev, "gee"
+
+    monkeypatch.setattr("app._init_gee", lambda: True)
+    monkeypatch.setattr("app._extract_satellite", fake_extract)
+    monkeypatch.setattr(
+        "app.fetch_area_context",
+        lambda _g, t: {
+            "note": "Info only",
+            "searchRadiusKm": 15.0,
+            "nearbyEmitters": [
+                {"name": "Koradi TPS", "sector": "power", "distanceKm": 11.2, "annualCo2eTons": 4200000, "source": "Climate TRACE v7", "latitude": 21.2489, "longitude": 79.0989}
+            ],
+            "viirsThermalAnomalies12m": t,
+            "osmIndustrialOverlapPct": 0.0,
+        },
+    )
+
+    with TestClient(app) as client:
+        resp = client.post(
+            "/api/v1/analyze-parcel",
+            json={
+                "geometry": KATOL_POLY,
+                "declared": {"species": "neem", "treeCount": 500, "treeAgeYears": 6, "landAreaAcres": 3.5},
+                "options": {"provider": "auto", "includeAreaContext": True, "includeSpatialPreview": True},
+            },
+        )
+    assert resp.status_code == 200
+    body = resp.json()
+    assert len(body["spatialPreview"]) == 1
+    assert body["spatialPreview"][0]["wcClass"] == 10
+    assert body["areaContext"]["nearbyEmitters"][0]["latitude"] == 21.2489
+    assert body["areaContext"]["nearbyEmitters"][0]["longitude"] == 79.0989
+
+
+

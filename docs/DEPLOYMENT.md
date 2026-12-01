@@ -32,5 +32,5 @@ CarbonCoin deploys cleanly across three managed free/starter tiers:
 ## Step 3: Deploy `frontend` on Vercel
 1. Import the repository in Vercel with **Root Directory** = `frontend`.
 2. Set Environment Variable:
-   - `NEXT_PUBLIC_BACKEND_URL=https://carboncoin-backend.onrender.com/api`
+   - `NEXT_PUBLIC_API_URL=https://carboncoin-backend.onrender.com/api`
 3. Deploy and verify `https://<your-vercel-app>/api/health` proxy or backend `/api/health` returns `tokenRatio: "1 CarbonCoin = 1 tCO2e"`.

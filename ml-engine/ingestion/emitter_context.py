@@ -110,6 +110,8 @@ def compute_osm_industrial_overlap_pct(parcel_geom, overpass_elements: list[dict
                 "distanceKm": _haversine_km(centroid.y, centroid.x, clat, clon),
                 "annualCo2eTons": None,
                 "source": "OpenStreetMap",
+                "latitude": round(float(clat), 5),
+                "longitude": round(float(clon), 5),
             }
         )
 
@@ -177,6 +179,8 @@ def parse_climate_trace_nearby(sources: list[dict], lat: float, lon: float, radi
                     "distanceKm": dist,
                     "annualCo2eTons": src.get("emissionsQuantity"),
                     "source": "Climate TRACE v7",
+                    "latitude": round(float(slat), 5),
+                    "longitude": round(float(slon), 5),
                 }
             )
     return results

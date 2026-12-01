@@ -12,6 +12,7 @@ const { createAssetsRouter } = require('./routes/assets');
 const { createCreditsRouter } = require('./routes/credits');
 const { createReviewRouter } = require('./routes/review');
 const { createClustersRouter } = require('./routes/clusters');
+const { createDemoRouter } = require('./routes/demo');
 
 function createApp(options = {}) {
   const pool = options.pool || defaultPool;
@@ -21,7 +22,7 @@ function createApp(options = {}) {
   app.use(helmet());
   app.use(
     cors({
-      origin: process.env.CORS_ORIGIN || '*'
+      origin: process.env.CORS_ORIGIN || process.env.FRONTEND_ORIGIN || '*'
     })
   );
   app.use(express.json({ limit: '5mb' }));
@@ -63,6 +64,11 @@ function createApp(options = {}) {
   app.use('/api/credits', createCreditsRouter({ pool }));
   app.use('/api/review', createReviewRouter({ pool, mlEngineUrl }));
   app.use('/api/clusters', createClustersRouter({ pool, mlEngineUrl }));
+  app.use('/api/demo', createDemoRouter({ mlEngineUrl, demoRateLimitMax: options.demoRateLimitMax }));
+
+  app.use('/api', (req, res) => {
+    res.status(404).json({ error: `Route not found: ${req.method} ${req.originalUrl}` });
+  });
 
   app.use(errorHandler);
   return app;

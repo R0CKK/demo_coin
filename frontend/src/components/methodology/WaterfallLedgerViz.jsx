@@ -1,11 +1,30 @@
 import { useId } from 'react';
-import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import styles from '../../app/methodology/methodology.module.css';
 
-export default function WaterfallLedgerViz({ inputs, sim }) {
+export default function WaterfallLedgerViz({ inputs, sim, mapLocation, polygonGeometry }) {
+  const router = useRouter();
   const headingId = useId();
   const titleId = useId();
   const { waterfall, decision } = sim;
+
+  const handleHandoffToVerify = () => {
+    if (typeof window !== 'undefined') {
+      sessionStorage.setItem(
+        'carboncoin_methodology_handoff',
+        JSON.stringify({
+          lat: mapLocation?.lat,
+          lng: mapLocation?.lng,
+          geometry: polygonGeometry,
+          species: inputs.species,
+          treeAgeYears: inputs.treeAgeYears,
+          areaHa: inputs.areaHa,
+          hasRicePaddy: Boolean(inputs.hasRicePaddy)
+        })
+      );
+    }
+    router.push('/property-verification');
+  };
 
   const gross = Math.max(0.01, waterfall.grossRemovalsCentral);
   const scale = (v) => Math.max(0, Math.min(100, (v / gross) * 100));
@@ -111,9 +130,9 @@ export default function WaterfallLedgerViz({ inputs, sim }) {
           </p>
         </div>
 
-        <Link href="/property-verification" className={styles.launchScanLink}>
-          Verify Real Land Parcel →
-        </Link>
+        <button type="button" onClick={handleHandoffToVerify} className={styles.launchScanLink}>
+          Take This Polygon to Live Verification →
+        </button>
       </div>
     </section>
   );

@@ -29,6 +29,14 @@ class DeclaredParcelInfo(BaseModel):
 class AnalyzeOptions(BaseModel):
     provider: Literal["auto", "gee", "planetary_computer"] = "auto"
     includeAreaContext: bool = True
+    includeSpatialPreview: bool = False
+
+
+class SpatialPreviewCell(BaseModel):
+    geometry: GeoJsonPolygon
+    wcClass: int
+    ndvi: float
+    canopyHeightM: float | None = None
 
 
 class AnalyzeParcelRequest(BaseModel):
@@ -86,6 +94,8 @@ class NearbyEmitter(BaseModel):
     distanceKm: float
     annualCo2eTons: float | None = None
     source: str
+    latitude: float | None = None
+    longitude: float | None = None
 
 
 class AreaContext(BaseModel):
@@ -121,4 +131,5 @@ class AnalyzeParcelResponse(BaseModel):
     vegetationEvidence: VegetationEvidence
     carbonAccounting: CarbonAccounting
     areaContext: AreaContext | None = None
+    spatialPreview: list[SpatialPreviewCell] = Field(default_factory=list)
     dataSources: list[str]

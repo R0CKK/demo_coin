@@ -242,6 +242,37 @@ export const api = {
     return DEFAULT_DEMO_ASSETS;
   },
 
+  async analyzeDemoParcel(payload) {
+    const geometry = payload.geometry || buildClosedParcelGeoJson(21.3413, 78.5169, payload.landArea || 3.5);
+    const res = await fetch(`${BACKEND_URL}/demo/analyze-parcel`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        species: payload.species || 'neem',
+        treeCount: Number(payload.treeCount) || 500,
+        treeAgeYears: Number(payload.treeAgeYears) || 6,
+        landArea: Number(payload.landArea) || 3.5,
+        hasRicePaddy: Boolean(payload.hasRicePaddy),
+        hasFarmPond: Boolean(payload.hasFarmPond),
+        provider: payload.provider || 'auto',
+        geometry
+      })
+    });
+    const rawText = await res.text();
+    let data = {};
+    try {
+      data = rawText ? JSON.parse(rawText) : {};
+    } catch {
+      throw new Error(
+        `Backend returned HTTP ${res.status} (non-JSON response). Restart the backend server so /api/demo/analyze-parcel is loaded.`
+      );
+    }
+    if (!res.ok) {
+      throw new Error(data.error || `Live satellite demo scan failed (HTTP ${res.status})`);
+    }
+    return data;
+  },
+
   async scanParcel(payload) {
     const geometry = payload.geometry || buildClosedParcelGeoJson(21.2721, 78.5869, payload.landArea || 3.5);
     const body = { ...payload, geometry };

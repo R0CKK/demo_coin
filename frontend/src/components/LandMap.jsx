@@ -9,6 +9,12 @@ import {
   getParcelStatusStyle,
   latLngRingToClosedGeoJson
 } from '../lib/geojsonHelper';
+import {
+  WORLDCOVER_META,
+  buildBoundaryFirewallData,
+  buildFpoPoolingMosaic,
+  ndviToColor
+} from './methodology/ModelMapOverlays';
 
 // 4 Nagpur MRV Demo Presets + Indian Agroforestry Hubs
 export const PRESET_LOCATIONS = [
@@ -67,20 +73,41 @@ export default function LandMap({
   parcels = null,
   onLocationSelect,
   readOnly = false,
-  showScanEffect = false
+  showScanEffect = false,
+  isScanning = false,
+  hidePresets = false,
+  decision = null,
+  decisionFlags = [],
+  overlayMode = 'satellite',
+  spatialCells = [],
+  nearbyEmitters = [],
+  neighborFactoryDistanceKm = 4.8,
+  fpoPooled = false,
+  fpoClusterHa = 25.0,
+  forestLoss5yrPct = 0
 }) {
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const markerRef = useRef(null);
   const polygonRef = useRef(null);
   const portfolioLayersRef = useRef([]);
+  const overlayLayersRef = useRef([]);
   const vertexMarkersRef = useRef([]);
+  const isCustomGeometryRef = useRef(false);
+  const customRingRef = useRef(null);
+  const activeDecisionRef = useRef(decision);
+  const drawModeRef = useRef(false);
+  const drawVerticesRef = useRef([]);
+  const drawPreviewLayerRef = useRef(null);
+  const drawMarkersRef = useRef([]);
   const LRef = useRef(null);
 
   const [currentCoords, setCurrentCoords] = useState({ lat: initialLat, lng: initialLng });
   const [mapType, setMapType] = useState('satellite');
   const [activeLayers, setActiveLayers] = useState({ satellite: null, streets: null });
   const [isLocating, setIsLocating] = useState(false);
+  const [drawMode, setDrawMode] = useState(false);
+  const [drawVertexCount, setDrawVertexCount] = useState(0);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState([]);
@@ -112,6 +139,26 @@ export default function LandMap({
     vertexMarkersRef.current = [];
   };
 
+  const getPolygonStyle = () => {
+    if (activeDecisionRef.current) {
+      const s = getParcelStatusStyle(activeDecisionRef.current);
+      return {
+        color: s.color,
+        weight: 3,
+        fillColor: s.fillColor,
+        fillOpacity: isScanning || showScanEffect ? 0.45 : overlayMode === 'satellite' ? 0.34 : 0.14,
+        dashArray: isScanning || showScanEffect ? '6, 6' : null
+      };
+    }
+    return {
+      color: '#2e7d32',
+      weight: 3,
+      fillColor: '#81c784',
+      fillOpacity: isScanning || showScanEffect ? 0.5 : 0.35,
+      dashArray: isScanning || showScanEffect ? '6, 6' : null
+    };
+  };
+
   const renderPolygon = (L, map, ringCoords, centerLat, centerLng, acres) => {
     if (polygonRef.current) {
       try {
@@ -121,57 +168,110 @@ export default function LandMap({
       }
     }
     const areaM2 = (Number(acres) || 2) * 4046.86;
+    const style = getPolygonStyle();
 
-    polygonRef.current = L.polygon(ringCoords, {
-      color: '#2e7d32',
-      weight: 3,
-      fillColor: '#81c784',
-      fillOpacity: showScanEffect ? 0.5 : 0.35,
-      dashArray: showScanEffect ? '6, 6' : null
-    }).addTo(map);
+    polygonRef.current = L.polygon(ringCoords, style).addTo(map);
 
     polygonRef.current.bindPopup(`
       <div style="font-family: sans-serif; font-size: 13px; line-height: 1.5;">
-        <strong style="color: #2e7d32;">Parcel Boundary (GeoJSON)</strong><br/>
+        <strong style="color: ${style.color};">Parcel Boundary (GeoJSON)</strong><br/>
         Declared Area: <strong>${acres} Acres</strong> (~${Math.round(areaM2).toLocaleString()} m²)<br/>
         Lat: <strong>${centerLat.toFixed(5)}</strong>, Lng: <strong>${centerLng.toFixed(5)}</strong>
       </div>
     `);
   };
 
+  const attachVertexHandles = (L, map, ringCoords, fallbackLat, fallbackLng, acres) => {
+    clearVertexMarkers(map);
+    if (readOnly) return;
+
+    const vertexIcon = L.divIcon({
+      className: 'parcel-vertex-handle',
+      html: '<div style="width:12px;height:12px;border-radius:50%;background:#ffffff;border:2px solid #1b5e20;cursor:grab;"></div>',
+      iconSize: [12, 12],
+      iconAnchor: [6, 6]
+    });
+
+    vertexMarkersRef.current = ringCoords.map((pt, idx) => {
+      const vm = L.marker(pt, { icon: vertexIcon, draggable: true }).addTo(map);
+      vm.on('dragend', () => {
+        const updatedRing = vertexMarkersRef.current.map((m) => {
+          const p = m.getLatLng();
+          return [p.lat, p.lng];
+        });
+        isCustomGeometryRef.current = true;
+        customRingRef.current = updatedRing;
+        const avgLat = updatedRing.reduce((s, p) => s + p[0], 0) / updatedRing.length;
+        const avgLng = updatedRing.reduce((s, p) => s + p[1], 0) / updatedRing.length;
+        renderPolygon(L, map, updatedRing, avgLat || fallbackLat, avgLng || fallbackLng, acres);
+        if (markerRef.current) markerRef.current.setLatLng([avgLat, avgLng]);
+        emitSelection(avgLat, avgLng, updatedRing, { origin: 'user-vertex' });
+      });
+      vm.bindTooltip(`Vertex ${idx + 1} (drag to adjust boundary)`, { direction: 'top' });
+      return vm;
+    });
+  };
+
   const updateParcelBoundary = (L, map, lat, lng, acres) => {
     if (!map || !L) return;
     const polygonCoords = buildParcelCornersLatLng(lat, lng, acres);
+    customRingRef.current = polygonCoords;
     renderPolygon(L, map, polygonCoords, lat, lng, acres);
-    clearVertexMarkers(map);
-
-    if (!readOnly) {
-      const vertexIcon = L.divIcon({
-        className: 'parcel-vertex-handle',
-        html: '<div style="width:12px;height:12px;border-radius:50%;background:#ffffff;border:2px solid #1b5e20;cursor:grab;"></div>',
-        iconSize: [12, 12],
-        iconAnchor: [6, 6]
-      });
-
-      vertexMarkersRef.current = polygonCoords.map((pt, idx) => {
-        const vm = L.marker(pt, { icon: vertexIcon, draggable: true }).addTo(map);
-        vm.on('dragend', () => {
-          const updatedRing = vertexMarkersRef.current.map((m) => {
-            const p = m.getLatLng();
-            return [p.lat, p.lng];
-          });
-          renderPolygon(L, map, updatedRing, lat, lng, acres);
-          const avgLat = updatedRing.reduce((s, p) => s + p[0], 0) / updatedRing.length;
-          const avgLng = updatedRing.reduce((s, p) => s + p[1], 0) / updatedRing.length;
-          if (markerRef.current) markerRef.current.setLatLng([avgLat, avgLng]);
-          emitSelection(avgLat, avgLng, updatedRing, { origin: 'user-vertex' });
-        });
-        vm.bindTooltip(`Vertex ${idx + 1} (drag to adjust boundary)`, { direction: 'top' });
-        return vm;
-      });
-    }
-
+    attachVertexHandles(L, map, polygonCoords, lat, lng, acres);
     return polygonCoords;
+  };
+
+  const clearDrawPreview = (map) => {
+    if (drawPreviewLayerRef.current && map) {
+      try {
+        map.removeLayer(drawPreviewLayerRef.current);
+      } catch {
+        // ignore
+      }
+      drawPreviewLayerRef.current = null;
+    }
+    for (const dm of drawMarkersRef.current) {
+      try {
+        map?.removeLayer(dm);
+      } catch {
+        // ignore
+      }
+    }
+    drawMarkersRef.current = [];
+    drawVerticesRef.current = [];
+    setDrawVertexCount(0);
+  };
+
+  const finalizeCustomPolygon = () => {
+    const map = mapInstanceRef.current;
+    const L = LRef.current;
+    const pts = drawVerticesRef.current;
+    if (!map || !L || pts.length < 3) return;
+
+    const customRing = pts.map(([la, ln]) => [la, ln]);
+    isCustomGeometryRef.current = true;
+    customRingRef.current = customRing;
+    const avgLat = customRing.reduce((s, p) => s + p[0], 0) / customRing.length;
+    const avgLng = customRing.reduce((s, p) => s + p[1], 0) / customRing.length;
+
+    clearDrawPreview(map);
+    drawModeRef.current = false;
+    setDrawMode(false);
+
+    if (markerRef.current) markerRef.current.setLatLng([avgLat, avgLng]);
+    renderPolygon(L, map, customRing, avgLat, avgLng, landAreaAcres);
+    attachVertexHandles(L, map, customRing, avgLat, avgLng, landAreaAcres);
+    emitSelection(avgLat, avgLng, customRing, { origin: 'user-vertex' });
+  };
+
+  const toggleDrawCustomPolygon = () => {
+    const map = mapInstanceRef.current;
+    const next = !drawMode;
+    drawModeRef.current = next;
+    setDrawMode(next);
+    if (map) {
+      clearDrawPreview(map);
+    }
   };
 
   useEffect(() => {
@@ -285,6 +385,7 @@ export default function LandMap({
 
       if (!readOnly) {
         marker.on('dragend', () => {
+          isCustomGeometryRef.current = false;
           const pos = marker.getLatLng();
           const ring = updateParcelBoundary(L, map, pos.lat, pos.lng, landAreaAcres);
           emitSelection(pos.lat, pos.lng, ring, { origin: 'user-drag' });
@@ -292,6 +393,45 @@ export default function LandMap({
 
         map.on('click', (e) => {
           const { lat, lng } = e.latlng;
+          if (drawModeRef.current) {
+            const nextPts = [...drawVerticesRef.current, [lat, lng]];
+            drawVerticesRef.current = nextPts;
+            setDrawVertexCount(nextPts.length);
+
+            const dot = L.circleMarker([lat, lng], {
+              radius: 5,
+              color: '#1b4332',
+              fillColor: nextPts.length === 1 ? '#b45309' : '#ffffff',
+              fillOpacity: 1,
+              weight: 2
+            }).addTo(map);
+            if (nextPts.length === 1) {
+              dot.on('click', (ev) => {
+                L.DomEvent.stopPropagation(ev);
+                if (drawVerticesRef.current.length >= 3) {
+                  finalizeCustomPolygon();
+                }
+              });
+              dot.bindTooltip('First vertex — click again when >= 3 points to close', { direction: 'top' });
+            }
+            drawMarkersRef.current.push(dot);
+
+            if (drawPreviewLayerRef.current) {
+              try {
+                map.removeLayer(drawPreviewLayerRef.current);
+              } catch {
+                // ignore
+              }
+            }
+            drawPreviewLayerRef.current = L.polyline([...nextPts, nextPts[0]], {
+              color: '#1b4332',
+              weight: 2,
+              dashArray: '5, 5'
+            }).addTo(map);
+            return;
+          }
+
+          isCustomGeometryRef.current = false;
           marker.setLatLng([lat, lng]);
           const ring = updateParcelBoundary(L, map, lat, lng, landAreaAcres);
           emitSelection(lat, lng, ring, { origin: 'user-click' });
@@ -318,21 +458,166 @@ export default function LandMap({
   }, []);
 
   useEffect(() => {
+    activeDecisionRef.current = decision;
+    if (polygonRef.current) {
+      polygonRef.current.setStyle(getPolygonStyle());
+    }
+  }, [decision, overlayMode, isScanning, showScanEffect]);
+
+  useEffect(() => {
     if (mapInstanceRef.current && LRef.current && !(readOnly && Array.isArray(parcels) && parcels.length > 0)) {
       const movedExternally =
         Math.abs(initialLat - currentCoords.lat) > 0.001 ||
         Math.abs(initialLng - currentCoords.lng) > 0.001;
-      const targetLat = movedExternally ? initialLat : currentCoords.lat;
-      const targetLng = movedExternally ? initialLng : currentCoords.lng;
 
       if (movedExternally) {
-        mapInstanceRef.current.flyTo([targetLat, targetLng], 15, { duration: 0.9 });
-        if (markerRef.current) markerRef.current.setLatLng([targetLat, targetLng]);
-        setCurrentCoords({ lat: targetLat, lng: targetLng });
+        isCustomGeometryRef.current = false;
+        mapInstanceRef.current.flyTo([initialLat, initialLng], 15, { duration: 0.9 });
+        if (markerRef.current) markerRef.current.setLatLng([initialLat, initialLng]);
+        setCurrentCoords({ lat: initialLat, lng: initialLng });
+        updateParcelBoundary(LRef.current, mapInstanceRef.current, initialLat, initialLng, landAreaAcres);
+      } else if (!isCustomGeometryRef.current) {
+        updateParcelBoundary(LRef.current, mapInstanceRef.current, currentCoords.lat, currentCoords.lng, landAreaAcres);
       }
-      updateParcelBoundary(LRef.current, mapInstanceRef.current, targetLat, targetLng, landAreaAcres);
     }
   }, [initialLat, initialLng, landAreaAcres]);
+
+  // Render active MRV analytical overlays (WorldCover, NDVI, Firewall, FPO, Clearing)
+  useEffect(() => {
+    const map = mapInstanceRef.current;
+    const L = LRef.current;
+    if (!map || !L) return;
+
+    for (const layer of overlayLayersRef.current) {
+      try {
+        map.removeLayer(layer);
+      } catch {
+        // ignore
+      }
+    }
+    overlayLayersRef.current = [];
+
+    if (readOnly) return;
+
+    const activeRing = customRingRef.current || buildParcelCornersLatLng(currentCoords.lat, currentCoords.lng, landAreaAcres);
+    const activeGeom = latLngRingToClosedGeoJson(activeRing);
+
+    if ((overlayMode === 'worldcover' || overlayMode === 'ndvi' || overlayMode === 'clearing') && Array.isArray(spatialCells)) {
+      for (const cell of spatialCells) {
+        const cellRing = geoJsonToLatLngRing(cell.geometry);
+        if (cellRing.length < 3) continue;
+
+        let fillColor = '#15803d';
+        let fillOpacity = 0.55;
+        let strokeColor = '#ffffff';
+        let dashArray = null;
+
+        if (overlayMode === 'worldcover') {
+          const meta = WORLDCOVER_META[cell.wcClass] || WORLDCOVER_META[30];
+          fillColor = meta.color;
+          fillOpacity = meta.fillOpacity;
+        } else if (overlayMode === 'ndvi') {
+          fillColor = ndviToColor(cell.ndvi);
+          fillOpacity = 0.62;
+        } else if (overlayMode === 'clearing') {
+          if (cell.clearingLost) {
+            fillColor = '#dc2626';
+            fillOpacity = 0.72;
+            strokeColor = '#7f1d1d';
+            dashArray = '3, 3';
+          } else {
+            fillColor = '#15803d';
+            fillOpacity = 0.25;
+          }
+        }
+
+        const polyCell = L.polygon(cellRing, {
+          color: strokeColor,
+          weight: 1,
+          fillColor,
+          fillOpacity,
+          dashArray
+        }).addTo(map);
+        const wcName = (WORLDCOVER_META[cell.wcClass] || WORLDCOVER_META[30]).label;
+        const chmStr = cell.canopyHeightM != null ? ` · CHM ${cell.canopyHeightM} m` : '';
+        const clearTag = cell.clearingLost ? ' · 5-YR CLEARING LOSS' : '';
+        polyCell.bindTooltip(`ESA ${cell.wcClass} (${wcName}) · NDVI ${cell.ndvi}${chmStr}${clearTag}`, { sticky: true });
+        overlayLayersRef.current.push(polyCell);
+      }
+    }
+
+    if (overlayMode === 'fpo' || (fpoPooled && overlayMode === 'satellite')) {
+      const mosaicPlots = buildFpoPoolingMosaic(activeGeom, fpoClusterHa);
+      for (const plot of mosaicPlots) {
+        const neighborLayer = L.polygon(plot.latLngs, {
+          color: '#0f766e',
+          weight: 2,
+          dashArray: '5, 4',
+          fillColor: '#14b8a6',
+          fillOpacity: 0.24
+        }).addTo(map);
+        neighborLayer.bindTooltip(`${plot.label} · Pooled FPO Block (${fpoClusterHa} ha)`, { sticky: true });
+        overlayLayersRef.current.push(neighborLayer);
+      }
+    }
+
+    if (overlayMode === 'firewall') {
+      const fw = buildBoundaryFirewallData({
+        lat: currentCoords.lat,
+        lng: currentCoords.lng,
+        geometry: activeGeom,
+        nearbyEmitters,
+        neighborFactoryDistanceKm
+      });
+
+      const perimeter = L.circle([currentCoords.lat, currentCoords.lng], {
+        radius: fw.ringRadiusMeters,
+        color: '#475569',
+        weight: 1.5,
+        dashArray: '6, 6',
+        fillColor: '#94a3b8',
+        fillOpacity: 0.04
+      }).addTo(map);
+      perimeter.bindTooltip('15 km Regional Area Context Perimeter (not deducted from farmer credits)');
+      overlayLayersRef.current.push(perimeter);
+
+      const connector = L.polyline(fw.connectorLine, {
+        color: '#b45309',
+        weight: 2.5,
+        dashArray: '6, 5'
+      }).addTo(map);
+      connector.bindTooltip('PROJECT BOUNDARY WALL · 0.000 tCO2e deducted from parcel');
+      overlayLayersRef.current.push(connector);
+
+      for (const em of fw.emitters) {
+        const emMarker = L.circleMarker([em.lat, em.lng], {
+          radius: 8,
+          color: '#7c2d12',
+          weight: 2,
+          fillColor: '#f59e0b',
+          fillOpacity: 0.9
+        }).addTo(map);
+        const tonsText = em.annualCo2eTons ? `${Math.round(em.annualCo2eTons).toLocaleString()} tCO₂e/yr · ` : '';
+        emMarker.bindTooltip(
+          `${em.name} (${em.sector}) · ${tonsText}${em.distanceKm} km outside boundary — 0.000 t deducted`,
+          { direction: 'top' }
+        );
+        overlayLayersRef.current.push(emMarker);
+      }
+    }
+  }, [
+    overlayMode,
+    spatialCells,
+    nearbyEmitters,
+    neighborFactoryDistanceKm,
+    fpoPooled,
+    fpoClusterHa,
+    decision,
+    forestLoss5yrPct,
+    currentCoords,
+    landAreaAcres,
+    readOnly
+  ]);
 
   const toggleMapType = (type) => {
     if (!mapInstanceRef.current || !activeLayers.satellite) return;
@@ -355,6 +640,7 @@ export default function LandMap({
     const marker = markerRef.current;
     const L = LRef.current;
 
+    isCustomGeometryRef.current = false;
     const targetAcres = loc.demoAcres || landAreaAcres;
     map.flyTo([loc.lat, loc.lng], 15, { duration: 1.0 });
     marker.setLatLng([loc.lat, loc.lng]);
@@ -552,21 +838,74 @@ export default function LandMap({
             </button>
           </div>
 
-          <button
-            type="button"
-            className="action-button secondary gps-btn"
-            onClick={handleUseCurrentLocation}
-            disabled={isLocating}
-          >
-            {isLocating ? 'Pinpointing GPS...' : 'Use My GPS Location'}
-          </button>
+          <div style={{ display: 'flex', gap: '0.45rem', flexWrap: 'wrap', alignItems: 'center' }}>
+            {!drawMode ? (
+              <button
+                type="button"
+                className="action-button secondary gps-btn"
+                onClick={toggleDrawCustomPolygon}
+              >
+                Draw Custom Polygon
+              </button>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="action-button primary gps-btn"
+                  onClick={finalizeCustomPolygon}
+                  disabled={drawVertexCount < 3}
+                >
+                  {drawVertexCount < 3 ? `Click >= 3 Corners (${drawVertexCount})` : `Finish Polygon (${drawVertexCount} pts)`}
+                </button>
+                <button
+                  type="button"
+                  className="action-button secondary gps-btn"
+                  onClick={toggleDrawCustomPolygon}
+                >
+                  Cancel Draw
+                </button>
+              </>
+            )}
+            <button
+              type="button"
+              className="action-button secondary gps-btn"
+              onClick={handleUseCurrentLocation}
+              disabled={isLocating}
+            >
+              {isLocating ? 'Pinpointing GPS...' : 'Use My GPS Location'}
+            </button>
+          </div>
         </div>
       )}
 
-      <div className="map-container-frame">
+      <div className="map-container-frame" style={{ position: 'relative' }}>
         <div ref={mapContainerRef} className="map-view-box" />
 
-        {showScanEffect && (
+        {decision && (
+          <div
+            style={{
+              position: 'absolute',
+              top: '12px',
+              left: '52px',
+              zIndex: 500,
+              background: decision === 'BLOCKED' ? '#fef2f2' : decision === 'MANUAL_REVIEW' ? '#fffbeb' : '#f0fdf4',
+              color: decision === 'BLOCKED' ? '#991b1b' : decision === 'MANUAL_REVIEW' ? '#92400e' : '#14532d',
+              border: `1.5px solid ${decision === 'BLOCKED' ? '#dc2626' : decision === 'MANUAL_REVIEW' ? '#d97706' : '#15803d'}`,
+              borderRadius: '4px',
+              padding: '4px 10px',
+              fontFamily: 'monospace',
+              fontSize: '0.76rem',
+              fontWeight: 700,
+              boxShadow: '0 2px 6px rgba(0,0,0,0.15)',
+              pointerEvents: 'none'
+            }}
+          >
+            {decision}
+            {decisionFlags?.[0] ? ` · ${decisionFlags[0]}` : ''}
+          </div>
+        )}
+
+        {(isScanning || showScanEffect) && (
           <div className="map-satellite-scan-overlay">
             <div className="satellite-scan-line" />
             <div className="satellite-tag">SENTINEL-2 MULTI-SPECTRAL CANOPY SCAN ACTIVE</div>
@@ -574,7 +913,7 @@ export default function LandMap({
         )}
       </div>
 
-      {!readOnly && (
+      {!readOnly && !hidePresets && (
         <div className="presets-bar">
           <span className="presets-label">Nagpur MRV Demos &amp; Hubs:</span>
           {PRESET_LOCATIONS.map((loc) => (

@@ -3,7 +3,6 @@
 import { useId } from 'react';
 import dynamic from 'next/dynamic';
 import styles from '../../app/methodology/methodology.module.css';
-import { ENVIRONMENT_BIOMES } from '../../lib/mrvModelSimulator';
 
 const LandMap = dynamic(() => import('../LandMap'), {
   ssr: false,
@@ -14,14 +13,36 @@ const LandMap = dynamic(() => import('../LandMap'), {
   )
 });
 
+const OVERLAY_TABS = [
+  { id: 'satellite', label: 'Satellite Polygon' },
+  { id: 'worldcover', label: 'WorldCover 10m' },
+  { id: 'ndvi', label: 'NDVI Health' },
+  { id: 'firewall', label: 'Boundary Firewall' },
+  { id: 'fpo', label: 'FPO Cluster Mosaic' },
+  { id: 'clearing', label: '5-Yr Clearing' }
+];
+
 export default function LiveMapIntake({
   mapLocation,
-  activeBiomeId,
   environmentName,
   adaptationNote,
   polygonGeometry,
   areaHa,
-  onSelectBiome,
+  decision,
+  decisionFlags,
+  overlayMode,
+  onChangeOverlayMode,
+  telemetrySourceMode,
+  onChangeTelemetryMode,
+  onRunLiveScan,
+  isLiveScanning,
+  liveScanError,
+  spatialCells,
+  nearbyEmitters,
+  neighborFactoryDistanceKm,
+  fpoPooled,
+  fpoClusterHa,
+  forestLoss5yrPct,
   onMapLocationChange
 }) {
   const headingId = useId();
@@ -30,85 +51,95 @@ export default function LiveMapIntake({
   const firstVertex = polygonGeometry?.coordinates?.[0]?.[0];
 
   return (
-    <section className={styles.mapIntakeSection} aria-labelledby={headingId}>
-      <div className={styles.mapIntakeHeader}>
+    <section className={styles.mapCanvasPanel} aria-labelledby={headingId}>
+      <div className={styles.mapPanelTopBar}>
         <div>
-          <span className={styles.stageKicker}>STAGE 00 · LIVE MAP INPUT &amp; BIOME ADAPTATION</span>
-          <h2 id={headingId} className={styles.stageTitle}>
-            Pin Land Anywhere in India &amp; Watch the Model Adapt
+          <span className={styles.stageKicker}>GEOSPATIAL MRV CANVAS · {telemetrySourceMode === 'live' ? 'LIVE GEE / STAC PIXELS' : 'INSTANT SANDBOX (0 MS)'}</span>
+          <h2 id={headingId} className={styles.mapCanvasHeading}>
+            {environmentName}
           </h2>
-          <p className={styles.mapSubtitle}>
-            Search a village, drag the boundary corners, or jump to an ecosystem preset below. Moving between dry
-            agroforestry, coastal mangroves, paddy mosaics, and urban/water zones dynamically updates land-cover
-            priors, methane rules, and eligibility gates.
-          </p>
         </div>
 
-        <div className={styles.biomeBadgeBox}>
-          <span className={styles.tileKicker}>ACTIVE ENVIRONMENT PROFILE</span>
-          <strong>{environmentName}</strong>
-          <p>{adaptationNote}</p>
+        <div className={styles.modeSwitchGroup} role="group" aria-label="Telemetry computation mode">
+          <button
+            type="button"
+            aria-pressed={telemetrySourceMode === 'sandbox'}
+            onClick={() => onChangeTelemetryMode('sandbox')}
+            className={`${styles.modeSwitchBtn} ${telemetrySourceMode === 'sandbox' ? styles.modeSwitchActive : ''}`}
+          >
+            Instant Sandbox
+          </button>
+          <button
+            type="button"
+            aria-pressed={telemetrySourceMode === 'live'}
+            onClick={() => onChangeTelemetryMode('live')}
+            className={`${styles.modeSwitchBtn} ${telemetrySourceMode === 'live' ? styles.modeSwitchActive : ''}`}
+          >
+            Live Satellite Mode
+          </button>
         </div>
       </div>
 
-      <div className={styles.biomeStrip} role="group" aria-label="Jump map to Indian ecosystems">
-        {ENVIRONMENT_BIOMES.map((biome) => (
+      {/* Overlay Layer Selector Pills */}
+      <div className={styles.overlayBar} role="group" aria-label="Interactive map data layers">
+        {OVERLAY_TABS.map((layer) => (
           <button
-            key={biome.id}
+            key={layer.id}
             type="button"
-            aria-pressed={activeBiomeId === biome.id}
-            onClick={() => onSelectBiome(biome)}
-            className={`${styles.biomeBtn} ${activeBiomeId === biome.id ? styles.biomeBtnActive : ''}`}
+            aria-pressed={overlayMode === layer.id}
+            onClick={() => onChangeOverlayMode(layer.id)}
+            className={`${styles.overlayPill} ${overlayMode === layer.id ? styles.overlayPillActive : ''}`}
           >
-            {biome.label}
+            {layer.label}
           </button>
         ))}
       </div>
 
-      <div className={styles.mapSplitGrid}>
-        <div className={styles.liveMapWrapper}>
-          <LandMap
-            initialLat={mapLocation.lat}
-            initialLng={mapLocation.lng}
-            landAreaAcres={landAreaAcres}
-            onLocationSelect={onMapLocationChange}
-            readOnly={false}
-            showScanEffect={true}
-          />
+      <div className={styles.liveMapWrapper}>
+        <LandMap
+          initialLat={mapLocation.lat}
+          initialLng={mapLocation.lng}
+          landAreaAcres={landAreaAcres}
+          onLocationSelect={onMapLocationChange}
+          readOnly={false}
+          hidePresets={true}
+          isScanning={isLiveScanning}
+          showScanEffect={false}
+          decision={decision}
+          decisionFlags={decisionFlags}
+          overlayMode={overlayMode}
+          spatialCells={spatialCells}
+          nearbyEmitters={nearbyEmitters}
+          neighborFactoryDistanceKm={neighborFactoryDistanceKm}
+          fpoPooled={fpoPooled}
+          fpoClusterHa={fpoClusterHa}
+          forestLoss5yrPct={forestLoss5yrPct}
+        />
+      </div>
+
+      {/* Live Satellite Telemetry Trigger & Adaptation Bar */}
+      <div className={styles.liveScanActionBar}>
+        <div className={styles.liveScanCopy}>
+          <strong>{adaptationNote}</strong>
+          <span className={styles.telemetryMetaText}>
+            {mapLocation.coordinatesString} · {vertexCount} vertices · {Number(areaHa).toFixed(3)} ha ({landAreaAcres} ac)
+            {firstVertex ? ` · Start [${Number(firstVertex[0]).toFixed(4)}, ${Number(firstVertex[1]).toFixed(4)}]` : ''}
+          </span>
+          {liveScanError && (
+            <span className={styles.scanErrorText} role="alert">
+              {liveScanError}
+            </span>
+          )}
         </div>
 
-        <aside className={styles.intakeTelemetryCard} aria-label="Captured geospatial input summary">
-          <h3 className={styles.telemetryCardTitle}>Live Payload Captured From Map</h3>
-          <dl className={styles.telemetryList}>
-            <div>
-              <dt>Center Coordinates</dt>
-              <dd>{mapLocation.coordinatesString}</dd>
-            </div>
-            <div>
-              <dt>Polygon Geometry</dt>
-              <dd>RFC-7946 Polygon ({vertexCount} vertices)</dd>
-            </div>
-            <div>
-              <dt>Computed Geodesic Area</dt>
-              <dd>
-                {Number(areaHa).toFixed(3)} ha ({landAreaAcres} ac)
-              </dd>
-            </div>
-            <div>
-              <dt>First Vertex [Lng, Lat]</dt>
-              <dd>
-                {firstVertex
-                  ? `[${Number(firstVertex[0]).toFixed(4)}, ${Number(firstVertex[1]).toFixed(4)}]`
-                  : 'Default katabatic ring'}
-              </dd>
-            </div>
-          </dl>
-
-          <p className={styles.helperCopy}>
-            Drag any corner handle on the map to expand or shrink the parcel polygon—<code>computePolygonAreaHa()</code>{' '}
-            instantly feeds the new hectare boundary into the 4 pipeline stages below.
-          </p>
-        </aside>
+        <button
+          type="button"
+          className={styles.runLiveScanBtn}
+          onClick={onRunLiveScan}
+          disabled={isLiveScanning}
+        >
+          {isLiveScanning ? 'Scanning GEE / STAC Pixels...' : 'Run Real Satellite Telemetry on This Polygon'}
+        </button>
       </div>
     </section>
   );

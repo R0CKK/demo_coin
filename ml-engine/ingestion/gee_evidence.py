@@ -1,5 +1,6 @@
 from datetime import date, timedelta
 import ee
+from ingestion.spatial_grid import build_parcel_preview_cells, safe_worldcover_int
 
 
 def _mask_s2_clouds(img: ee.Image) -> ee.Image:
@@ -15,7 +16,7 @@ def _add_indices(img: ee.Image) -> ee.Image:
     return img.addBands([ndvi, ndre])
 
 
-def parse_gee_result(raw: dict, analysis_date: str) -> dict:
+def parse_gee_result(raw: dict, analysis_date: str, preview_cells: list[dict] | None = None) -> dict:
     """Parse batched GEE ee.Dictionary output into canonical evidence schema."""
     hist = raw.get("wc_hist") or {}
     total_px = sum(hist.values()) or 1
@@ -41,6 +42,34 @@ def parse_gee_result(raw: dict, analysis_date: str) -> dict:
     ndre_mean = round(float(raw.get("ndre_mean") or 0.0), 3)
     chm_stats = raw.get("chm_stats") or {}
 
+    spatial_preview: list[dict] = []
+    if preview_cells:
+        cell_map = {c["id"]: c for c in preview_cells}
+        # Accept either flat list of dicts (from ee.List .toDictionary()) or GeoJSON features
+        raw_sp = raw.get("spatial_preview_fc")
+        items = (
+            raw_sp
+            if isinstance(raw_sp, list)
+            else ((raw_sp or {}).get("features") or [])
+        )
+        for item in items:
+            props = item.get("properties") if isinstance(item, dict) and "properties" in item else item
+            if not isinstance(props, dict):
+                continue
+            cid = props.get("cell_id")
+            cell = cell_map.get(cid)
+            if not cell:
+                continue
+            chm_val = props.get("chm")
+            spatial_preview.append(
+                {
+                    "geometry": cell["geometry"],
+                    "wcClass": safe_worldcover_int(props.get("wc")),
+                    "ndvi": round(float(props.get("ndvi") if props.get("ndvi") is not None else ndvi_mean), 3),
+                    "canopyHeightM": round(float(chm_val), 2) if chm_val is not None else None,
+                }
+            )
+
     return {
         "analysis_date": analysis_date,
         "parcel_area_ha": round(float(raw.get("area_ha") or 0.0), 4),
@@ -58,6 +87,7 @@ def parse_gee_result(raw: dict, analysis_date: str) -> dict:
             "claimConsistencyScore": 0.0,
         },
         "viirs_thermal_count": int(raw.get("firms_fire_pixels") or 0),
+        "spatial_preview": spatial_preview,
         "data_sources": [
             "ESA/WorldCover/v200",
             "JRC/GSW1_4/GlobalSurfaceWater",
@@ -69,7 +99,7 @@ def parse_gee_result(raw: dict, analysis_date: str) -> dict:
     }
 
 
-def extract_gee_evidence(geojson_polygon: dict) -> dict:
+def extract_gee_evidence(geojson_polygon: dict, include_spatial_preview: bool = False) -> dict:
     """Single-RPC batched Earth Engine extraction for a parcel polygon."""
     geom = ee.Geometry(geojson_polygon)
     end_dt = date.today()
@@ -152,17 +182,35 @@ def extract_gee_evidence(geojson_polygon: dict) -> dict:
         .get("T21")
     )
 
-    payload = ee.Dictionary(
-        {
-            "area_ha": geom.area(maxError=1).divide(10000),
-            "wc_hist": wc_hist,
-            "jrc_water": jrc_water,
-            "ndvi_stats": ndvi_stats,
-            "ndre_mean": ndre_mean,
-            "chm_stats": chm_stats,
-            "recent_loss": recent_loss,
-            "firms_fire_pixels": firms,
-        }
-    ).getInfo()
+    preview_cells = build_parcel_preview_cells(geojson_polygon, grid_n=6) if include_spatial_preview else []
+    payload_dict = {
+        "area_ha": geom.area(maxError=1).divide(10000),
+        "wc_hist": wc_hist,
+        "jrc_water": jrc_water,
+        "ndvi_stats": ndvi_stats,
+        "ndre_mean": ndre_mean,
+        "chm_stats": chm_stats,
+        "recent_loss": recent_loss,
+        "firms_fire_pixels": firms,
+    }
+    if preview_cells:
+        ndvi_mean_img = ee.Image(
+            ee.Algorithms.If(s2.size().gt(0), s2.select("NDVI").mean(), ee.Image.constant(0).rename("NDVI"))
+        )
+        stacked = wc.rename("wc").toFloat().addBands(ndvi_mean_img.rename("ndvi")).addBands(eth_chm.rename("chm").toFloat())
+        preview_fc = ee.FeatureCollection(
+            [ee.Feature(ee.Geometry(cell["geometry"]), {"cell_id": cell["id"]}) for cell in preview_cells]
+        )
+        payload_dict["spatial_preview_fc"] = (
+            stacked.reduceRegions(
+                collection=preview_fc,
+                reducer=ee.Reducer.median(),
+                scale=10,
+            )
+            .toList(len(preview_cells))
+            .map(lambda feat: ee.Feature(feat).toDictionary(["cell_id", "wc", "ndvi", "chm"]))
+        )
 
-    return parse_gee_result(payload, end_dt.isoformat())
+    payload = ee.Dictionary(payload_dict).getInfo()
+
+    return parse_gee_result(payload, end_dt.isoformat(), preview_cells=preview_cells)

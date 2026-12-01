@@ -84,6 +84,36 @@ const PropertyVerificationPage = () => {
     return () => clearInterval(interval);
   }, [isScanning]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    try {
+      const raw = sessionStorage.getItem('carboncoin_methodology_handoff');
+      if (!raw) return;
+      const handoff = JSON.parse(raw);
+      sessionStorage.removeItem('carboncoin_methodology_handoff');
+      if (handoff.lat && handoff.lng) {
+        setCoordPoints({ lat: handoff.lat, lng: handoff.lng });
+        setCoordinates(
+          `${Math.abs(handoff.lat).toFixed(4)}° ${handoff.lat >= 0 ? 'N' : 'S'}, ${Math.abs(handoff.lng).toFixed(4)}° ${handoff.lng >= 0 ? 'E' : 'W'}`
+        );
+      }
+      if (handoff.geometry) {
+        setParcelGeometry(handoff.geometry);
+      }
+      const acres = handoff.areaHa ? Number((handoff.areaHa / 0.404686).toFixed(2)) : undefined;
+      setFormData((prev) => ({
+        ...prev,
+        ...(handoff.species ? { species: handoff.species } : {}),
+        ...(handoff.treeAgeYears !== undefined ? { treeAgeYears: handoff.treeAgeYears } : {}),
+        ...(acres ? { landArea: acres } : {}),
+        ...(handoff.hasRicePaddy !== undefined ? { hasRicePaddy: Boolean(handoff.hasRicePaddy) } : {})
+      }));
+      showToast('Loaded polygon and species parameters from Model & Math sandbox.', 'info');
+    } catch {
+      // Ignore malformed handoff state
+    }
+  }, []);
+
   const goToStep = (next) => {
     setCurrentStep(next);
     setTimeout(() => stepHeadingRef.current?.focus(), 50);

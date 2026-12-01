@@ -558,4 +558,52 @@ describe('CarbonCoin MRV Backend API (Express 5 + PostGIS + JWT + Atomic Ledger)
       ml.close();
     }
   });
+
+  it('exposes public rate-limited POST /api/demo/analyze-parcel with includeSpatialPreview and 50 ha cap', async () => {
+    let seenBody = null;
+    const ml = http.createServer((req, res) => {
+      let raw = '';
+      req.on('data', (c) => { raw += c; });
+      req.on('end', () => {
+        seenBody = JSON.parse(raw);
+        res.writeHead(200, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({
+          decision: 'APPROVED',
+          spatialPreview: [{ geometry: KATOL_POLYGON, wcClass: 10, ndvi: 0.74, canopyHeightM: 8.5 }],
+          areaContext: { nearbyEmitters: [{ name: 'Koradi TPS', sector: 'power', distanceKm: 11.2, latitude: 21.2489, longitude: 79.0989, source: 'Climate TRACE v7' }] }
+        }));
+      });
+    });
+    await new Promise((resolve) => ml.listen(0, '127.0.0.1', resolve));
+    const mlUrl = `http://127.0.0.1:${ml.address().port}`;
+    try {
+      const demoApp = createApp({ pool: mockPool, mlEngineUrl: mlUrl, rateLimitMax: 1000, demoRateLimitMax: 2 });
+
+      // No Authorization header required on /api/demo/analyze-parcel
+      const okRes = await request(demoApp)
+        .post('/api/demo/analyze-parcel')
+        .send({ species: 'neem', treeCount: 500, treeAgeYears: 6, landArea: 3.5, geometry: KATOL_POLYGON });
+      assert.strictEqual(okRes.status, 200);
+      assert.strictEqual(seenBody.options.includeSpatialPreview, true);
+      assert.strictEqual(okRes.body.spatialPreview.length, 1);
+
+      // Oversized > 50 ha rejected with 400
+      const bigPoly = {
+        type: 'Polygon',
+        coordinates: [[[78.5, 21.2], [78.55, 21.2], [78.55, 21.25], [78.5, 21.25], [78.5, 21.2]]]
+      };
+      const capRes = await request(demoApp)
+        .post('/api/demo/analyze-parcel')
+        .send({ species: 'neem', geometry: bigPoly });
+      assert.strictEqual(capRes.status, 400);
+
+      // Third call triggers per-demo rate limit (max=2)
+      const limitedRes = await request(demoApp)
+        .post('/api/demo/analyze-parcel')
+        .send({ species: 'neem', geometry: KATOL_POLYGON });
+      assert.strictEqual(limitedRes.status, 429);
+    } finally {
+      ml.close();
+    }
+  });
 });
